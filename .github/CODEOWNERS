@@ -7,7 +7,6 @@
 /nginx/default.conf @gentlebob @Mrewy
 
 /src/api/ollama.ts @gentlebob @Mrewy
-/src/api/vector-store.ts @gentlebob @Mrewy
 /src/api/cached-url.ts @gentlebob @Mrewy
 /src/api/config/ollama-config.ts @gentlebob @Mrewy
 

@@ -185,7 +185,7 @@
           "type": "boolean",
           "default": false,
 
-          "description": "Enable Ollama-powered chat replies and semantic storage."
+          "description": "Enable Ollama-powered chat replies."
         },
 
         "botName": {
@@ -204,13 +204,6 @@
 
         "model": { "type": "string", "default": "gemma4:26b", "description": "Chat model." },
 
-        "embeddingModel": {
-          "type": "string",
-          "default": "nomic-embed-text",
-
-          "description": "Embedding model. Changing this requires re-running: node backfill.js reset <channelId>"
-        },
-
         "options": {
           "type": "object",
           "additionalProperties": false,
@@ -226,6 +219,13 @@
           "required": ["temperature", "num_ctx", "top_p"]
         },
 
+        "keepAlive": {
+          "type": ["string", "integer"],
+          "default": "1h",
+
+          "description": "How long Ollama keeps the chat model (and its KV cache) loaded after a request, e.g. \"1h\" or -1 for forever. Ollama's own default is 5 minutes."
+        },
+
         "systemPrompts": {
           "type": "object",
           "additionalProperties": false,
@@ -233,12 +233,12 @@
           "properties": {
             "scoreReplyOpportunity": {
               "$ref": "#/properties/ollama/$defs/promptLines",
-              "description": "System prompt for deciding whether to reply. Must ask for JSON with score, should_reply and reason."
+              "description": "Instructions for deciding whether to reply. Placed after the chat history so both requests share a cacheable prefix. Must ask for JSON with score, should_reply and reason."
             },
 
             "generateReply": {
               "$ref": "#/properties/ollama/$defs/promptLines",
-              "description": "System prompt for writing the reply."
+              "description": "Instructions for writing the reply. Placed after the chat history so both requests share a cacheable prefix."
             }
           },
 
@@ -261,7 +261,7 @@
               "type": "integer",
               "default": 49152,
 
-              "description": "Estimated tokens of chat history a channel may grow to before it is trimmed. Must leave room in num_ctx for system prompt, retrieved context and reply."
+              "description": "Estimated tokens of chat history a channel may grow to before it is trimmed. Must leave room in num_ctx for the instructions and reply."
             },
 
             "historyLowWatermarkTokens": {
@@ -269,13 +269,6 @@
               "default": 24576,
 
               "description": "Estimated tokens of chat history kept after a trim. Trimming in one large step keeps the prompt prefix stable so Ollama can reuse its KV cache."
-            },
-
-            "ragQueryMessages": {
-              "type": "integer",
-              "default": 30,
-
-              "description": "Most recent messages used as the semantic search query."
             },
 
             "evaluationChance": {
@@ -292,20 +285,6 @@
               "default": 60,
 
               "description": "Minimum seconds between replies in a channel."
-            },
-
-            "ragResults": {
-              "type": "integer",
-              "default": 5,
-
-              "description": "Semantic search hits to retrieve."
-            },
-
-            "ragWindowSize": {
-              "type": "integer",
-              "default": 2,
-
-              "description": "Messages to include before and after each semantic hit."
             }
           },
 
@@ -313,28 +292,9 @@
             "replyScoreThreshold",
             "historyHighWatermarkTokens",
             "historyLowWatermarkTokens",
-            "ragQueryMessages",
             "evaluationChance",
-            "cooldownSeconds",
-            "ragResults",
-            "ragWindowSize"
+            "cooldownSeconds"
           ]
-        },
-
-        "chroma": {
-          "type": "object",
-          "additionalProperties": false,
-
-          "properties": {
-            "url": {
-              "type": "string",
-              "default": "http://chromadb:8000",
-
-              "description": "ChromaDB URL."
-            }
-          },
-
-          "required": ["url"]
         },
 
         "activeChatChannels": {
@@ -354,11 +314,9 @@
               "botName",
               "baseUrl",
               "model",
-              "embeddingModel",
               "options",
               "systemPrompts",
               "behavior",
-              "chroma",
               "activeChatChannels"
             ]
           }

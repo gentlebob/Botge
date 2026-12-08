@@ -21,19 +21,10 @@ services:
       - MEILI_EXPERIMENTAL_REDUCE_INDEXING_MEMORY_USAGE
       - MEILI_EXPERIMENTAL_DUMPLESS_UPGRADE
 
-  chromadb:
-    image: chromadb/chroma:latest
-    mem_limit: 1g
-    restart: unless-stopped
-    environment:
-      - IS_PERSISTENT=TRUE
-      - ANONYMIZED_TELEMETRY=FALSE
-
   botge:
     depends_on:
       - nginx
       - meilisearch
-      - chromadb
     # Uncomment image, comment build and context for non-local compose.
     # image: mrewy/botge
     build:

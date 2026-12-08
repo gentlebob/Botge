@@ -4,7 +4,6 @@ import type { DeepReadonly } from 'ts-essentials';
 import type OpenAI from 'openai';
 import type { Hit, RecordAny } from 'meilisearch';
 import type { DeepLClient } from 'deepl-node';
-import type { Metadata } from 'chromadb';
 
 import type {
   SlashCommandOptionsOnlyBuilder,
@@ -62,12 +61,12 @@ export type OllamaConfig = {
   readonly botName: string;
   readonly baseUrl: string;
   readonly model: string;
-  readonly embeddingModel: string;
   readonly options: {
     readonly temperature: number;
     readonly num_ctx: number;
     readonly top_p: number;
   };
+  readonly keepAlive?: string | number;
   readonly systemPrompts: {
     readonly scoreReplyOpportunity: string;
     readonly generateReply: string;
@@ -76,13 +75,9 @@ export type OllamaConfig = {
     readonly replyScoreThreshold: number;
     readonly historyHighWatermarkTokens: number;
     readonly historyLowWatermarkTokens: number;
-    readonly ragQueryMessages: number;
     readonly evaluationChance: number;
     readonly cooldownSeconds: number;
-    readonly ragResults: number;
-    readonly ragWindowSize: number;
   };
-  readonly chroma: { readonly url: string };
   readonly activeChatChannels: readonly string[];
 };
 
@@ -90,8 +85,6 @@ export type ReadonlyEmbed = DeepReadonly<Embed>;
 export type ReadonlyAttachment = DeepReadonly<Attachment>;
 export type OpenAIResponseInput = OpenAI.Responses.ResponseInput;
 export type OpenAIResponseInputImage = OpenAI.Responses.ResponseInputImage;
-
-export type ReadonlyMetaData = DeepReadonly<Metadata>;
 
 export type Platform = 'sevenInSet' | 'sevenNotInSet' | 'bttv' | 'ffz' | 'twitch';
 

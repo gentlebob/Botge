@@ -2,8 +2,15 @@
 
 import type { OmitPartialGroupDMChannel, Message } from 'discord.js';
 
-import { storeMessage, findSimilarWithContext } from '../../api/vector-store.ts';
-import { scoreReplyOpportunity, generateReply } from '../../api/ollama.ts';
+import {
+  scoreReplyOpportunity,
+  generateReply,
+  enqueueOllama,
+  estimateTokensRaw,
+  calibrateTokens,
+  PromptTooLongError,
+  OllamaQueueExpiredError
+} from '../../api/ollama.ts';
 import { logError } from '../../utils/public/log-error.ts';
 import { ollamaConfig } from '../../api/config/ollama-config.ts';
 
@@ -11,59 +18,20 @@ type BufferEntry = {
   readonly author: string;
   readonly content: string;
   readonly timestamp: string;
-  readonly tokens: number;
+  readonly rawTokens: number; // uncalibrated estimate, see calibrateTokens()
 };
+
+type TextChannel = OmitPartialGroupDMChannel<Message>['channel'];
+
+// A free-text evaluation that can't start within this long is dropped.
+const EVALUATION_MAX_QUEUE_WAIT_MS = 60_000;
 
 // Map of channelId → array of message objects
 const buffers = new Map<string, BufferEntry[]>();
 const lastReplyTime = new Map<string, number>();
 
-async function persistToVectorStore(
-  message: OmitPartialGroupDMChannel<Message>,
-  author: string
-): Promise<void> {
-  try {
-    await storeMessage({
-      id: message.id,
-      author,
-      content: message.content,
-      channelId: message.channel.id,
-      timestamp: message.createdAt
-    });
-  } catch (error) {
-    logError(error, 'Vector store write failed');
-  }
-}
-
-async function retrieveContext(
-  channelId: string,
-  recentHistory: string
-): Promise<readonly string[]> {
-  if (!ollamaConfig.enabled) throw new Error('Ollama is not enabled.');
-
-  try {
-    const { ragResults, ragWindowSize } = ollamaConfig.behavior;
-
-    return await findSimilarWithContext(recentHistory, channelId, ragResults, ragWindowSize);
-  } catch (error) {
-    logError(error, 'Vector store query failed');
-    return [];
-  }
-}
-
 function formatEntry(author: string, content: string): string {
   return `${author}: ${content}`;
-}
-
-/**
- * Rough token count for a formatted chat line. Gemma tokenizes every digit
- * separately (Discord mentions/emotes are 18-digit IDs), and ordinary text is
- * ~4 chars per token, so this slightly overestimates rather than under.
- */
-function estimateTokens(line: string): number {
-  const digits = line.replace(/\D/g, '').length;
-
-  return digits + Math.ceil((line.length - digits) / 4) + 1;
 }
 
 /**
@@ -94,22 +62,70 @@ function addMessage(channelId: string, authorName: string, content: string): voi
     author: authorName,
     content,
     timestamp: new Date().toISOString(),
-    tokens: estimateTokens(formatEntry(authorName, content))
+    rawTokens: estimateTokensRaw(formatEntry(authorName, content))
   });
+  buffers.set(channelId, buffer);
 
   const { historyHighWatermarkTokens, historyLowWatermarkTokens } = ollamaConfig.behavior;
-  let total = buffer.reduce((sum: number, msg: BufferEntry) => sum + msg.tokens, 0);
+  if (bufferTokens(buffer) > historyHighWatermarkTokens)
+    trimHistory(channelId, historyLowWatermarkTokens);
+}
 
-  if (total > historyHighWatermarkTokens) {
-    let drop = 0;
-    while (drop < buffer.length - 1 && total > historyLowWatermarkTokens) {
-      total -= buffer[drop].tokens;
-      drop++;
-    }
-    buffer.splice(0, drop);
-    console.log(`✂️  Trimmed ${drop} messages from ${channelId} history (~${total} tokens kept)`);
+function bufferTokens(buffer: readonly BufferEntry[]): number {
+  return calibrateTokens(buffer.reduce((sum: number, msg: BufferEntry) => sum + msg.rawTokens, 0));
+}
+
+/**
+ * Drop the oldest messages until the history is at most targetTokens.
+ * Always keeps the newest message, which is the one being replied to.
+ *
+ * Trimming in one big cut (rather than a message at a time) keeps the prompt
+ * prefix stable afterwards, so Ollama can keep reusing its KV cache.
+ */
+function trimHistory(channelId: string, targetTokens: number): void {
+  const buffer = buffers.get(channelId);
+  if (buffer === undefined) return;
+
+  let raw = buffer.reduce((sum: number, msg: BufferEntry) => sum + msg.rawTokens, 0);
+  let drop = 0;
+  while (drop < buffer.length - 1 && calibrateTokens(raw) > targetTokens) {
+    raw -= buffer[drop].rawTokens;
+    drop++;
   }
-  buffers.set(channelId, buffer);
+  if (drop === 0) return;
+
+  buffer.splice(0, drop);
+  console.log(
+    `✂️  Trimmed ${drop} messages from ${channelId} history (~${bufferTokens(buffer)} tokens kept)`
+  );
+}
+
+/**
+ * Run a prompt with the channel's current history. If it wouldn't fit in
+ * num_ctx, trim the history by the excess (and at least to the low watermark)
+ * and retry once.
+ */
+async function withFittedHistory<T>(
+  channelId: string,
+  run: (history: string) => Promise<T>
+): Promise<T> {
+  if (!ollamaConfig.enabled) throw new Error('Ollama is not enabled.');
+
+  try {
+    return await run(getFormattedHistory(channelId));
+  } catch (error) {
+    if (!(error instanceof PromptTooLongError)) throw error;
+
+    const current = bufferTokens(buffers.get(channelId) ?? []);
+    const target = Math.min(
+      current - error.excessTokens,
+      ollamaConfig.behavior.historyLowWatermarkTokens
+    );
+    console.warn(`⚠️  ${error.message} Trimming history and retrying.`);
+    trimHistory(channelId, target);
+
+    return await run(getFormattedHistory(channelId));
+  }
 }
 
 /**
@@ -126,6 +142,43 @@ function isOnCooldown(channelId: string): boolean {
 }
 function setLastReplyTime(channelId: string): void {
   lastReplyTime.set(channelId, Date.now());
+}
+
+/**
+ * Ask the model whether to chime in. Must run inside enqueueOllama().
+ */
+async function evaluateReply(channelId: string, channelName: string): Promise<boolean> {
+  if (!ollamaConfig.enabled) throw new Error('Ollama is not enabled.');
+
+  console.log(`🎲 Evaluating reply in #${channelName}...`);
+  const scoring = await withFittedHistory(channelId, scoreReplyOpportunity).catch((err: unknown) => {
+    console.error('❌ Scoring failed:', err instanceof Error ? err.message : String(err));
+    return null;
+  });
+  if (scoring === null) return false;
+
+  console.log(`📊 Score: ${scoring.score}/10 | Reply: ${scoring.shouldReply} | ${scoring.reason}`);
+
+  if (!scoring.shouldReply) return false;
+  return scoring.score >= ollamaConfig.behavior.replyScoreThreshold;
+}
+
+/**
+ * Show the typing indicator while `task` runs. sendTyping() expires after 10s,
+ * so it is re-sent every 8s until the task settles.
+ */
+async function withTyping<T>(channel: TextChannel, task: () => Promise<T>): Promise<T> {
+  const pulse = (): void => {
+    // Missing Send Typing permission — not fatal
+    channel.sendTyping().catch(() => undefined);
+  };
+  pulse();
+  const timer = setInterval(pulse, 8000);
+  try {
+    return await task();
+  } finally {
+    clearInterval(timer);
+  }
 }
 
 export async function ollamaMessageCreateHandler(
@@ -145,114 +198,55 @@ export async function ollamaMessageCreateHandler(
   // 1. Add to in-memory rolling buffer (fast, synchronous)
   addMessage(channelId, authorName, content);
 
-  // 2. Persist to vector store in the background (async, non-blocking)
-  //    This ensures all messages are indexed even when the bot doesn't reply
-  void persistToVectorStore(message, authorName);
-
-  // 3. Need a few messages of context before chiming in
+  // 2. Need a few messages of context before chiming in
   if (getBufferSize(channelId) < 3) return;
 
-  // 4. Check per-channel cooldown / direct mention
+  // 3. Check per-channel cooldown / direct mention
   const direct_mention = content.includes(`<@${clientUserId}>`);
   if (!direct_mention && isOnCooldown(channelId)) return;
   setLastReplyTime(channelId);
 
-  // 5. Random gate — skip most messages to avoid being annoying
+  // 4. Random gate — skip most messages to avoid being annoying
   if (!direct_mention && Math.random() > ollamaConfig.behavior.evaluationChance) return;
 
-  // 6. Score the opportunity using the recent buffer
-  const recentHistory = getFormattedHistory(channelId);
+  // 5. Queue the work. Only one Ollama request runs at a time (see enqueueOllama).
+  //    A mention always gets a reply, however long it waits. A free-text
+  //    evaluation is dropped if it can't start within a minute — by then the
+  //    conversation has moved on. Scoring and generation run as one queued task
+  //    so the reply isn't stuck behind other evaluations and reuses the KV cache.
   const channelName = 'name' in message.channel ? message.channel.name : channelId;
-  // skip scoring for direct mention
-  let shouldReply: boolean = direct_mention;
-  if (!direct_mention) {
-    shouldReply = await (async (): Promise<boolean> => {
-      console.log(`🎲 Evaluating reply in #${channelName}...`);
-      const scoring = await scoreReplyOpportunity(recentHistory).catch((err: unknown) => {
-        console.error('❌ Scoring failed:', err instanceof Error ? err.message : String(err));
-        return null;
-      });
-      if (scoring === null) return false;
-
-      console.log(
-        `📊 Score: ${scoring.score}/10 | Reply: ${scoring.shouldReply} | ${scoring.reason}`
-      );
-
-      if (!scoring.shouldReply) return false;
-      return scoring.score >= ollamaConfig.behavior.replyScoreThreshold;
-    })();
-  }
-  if (!shouldReply) return;
-
-  // 7. Retrieve relevant past messages from vector store
-  //    Use the recent chat as the semantic query to find topically relevant history
-  //    Only the latest messages: the embedding model has a small context window.
-  const retrievedContext = await retrieveContext(
-    channelId,
-    getFormattedHistory(channelId, ollamaConfig.behavior.ragQueryMessages)
-  );
-  // if (retrievedContext.length > 0) {
-  console.log(`🔍 Retrieved ${retrievedContext.length} relevant past messages`);
-  // }
-
-  // 8. Generate reply and show typing indicator concurrently.
-  //    sendTyping() expires after 10s, so we pulse it every 8s until the
-  //    model finishes. This way the user sees "Alex is typing..." the whole
-  //    time without any extra wait after the reply is ready.
-  let typingTimer: ReturnType<typeof setInterval> | undefined = undefined;
-
-  async function startTyping(): Promise<void> {
-    try {
-      await message.channel.sendTyping();
-      typingTimer = setInterval(async () => {
-        try {
-          await message.channel.sendTyping();
-        } catch {
-          /* ignore */
-        }
-      }, 8000);
-    } catch {
-      // Missing Send Typing permission — not fatal
-    }
-  }
-
-  function stopTyping(): void {
-    clearInterval(typingTimer);
-  }
+  const { channel } = message;
 
   let reply: string | undefined;
   try {
-    const [, generatedReply] = await Promise.all([
-      startTyping(),
-      generateReply(recentHistory, retrievedContext)
-    ]);
-    reply = generatedReply;
-  } catch (error) {
-    logError(error, 'Reply generation failed:');
+    reply = direct_mention
+      ? // Typing shows while queued too: a reply is guaranteed.
+        await withTyping(channel, async () =>
+          enqueueOllama(async () => withFittedHistory(channelId, generateReply))
+        )
+      : await enqueueOllama(async () => {
+          if (!(await evaluateReply(channelId, channelName))) return undefined;
 
-    stopTyping();
+          return await withTyping(channel, async () => withFittedHistory(channelId, generateReply));
+        }, EVALUATION_MAX_QUEUE_WAIT_MS);
+  } catch (error) {
+    if (error instanceof OllamaQueueExpiredError) {
+      console.log(`🗑️  #${channelName} evaluation: ${error.message}`);
+      return;
+    }
+    logError(error, 'Reply generation failed:');
     return;
   }
 
-  stopTyping();
   if (!reply) return;
 
-  // 9. Send the message and persist it too
+  // 6. Send the message
   try {
     await message.reply(reply);
     // console.log('OLLAMA: ' + reply);
 
     // Add own reply to the in-memory buffer
     addMessage(channelId, ollamaConfig.botName, reply);
-
-    // And index own reply in the vector store
-    void storeMessage({
-      id: `bot_${Date.now()}`,
-      author: ollamaConfig.botName,
-      content: reply,
-      channelId,
-      timestamp: new Date()
-    });
 
     console.log(`✅ Sent: "${reply}"`);
   } catch (error) {

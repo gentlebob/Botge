@@ -95,7 +95,6 @@ const cSpellSettings: Readonly<CSpellSettings> = defineConfig({
     'BTTV',
     'Ollama',
     'ARPG',
-    'chromadb',
     'CNTREC',
     'RRGGBB',
     'tsdoc',
