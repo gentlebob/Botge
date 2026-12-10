@@ -1,0 +1,180 @@
+/** @format */
+
+import { readFileSync } from 'node:fs';
+
+import { describe, expect, test } from 'vitest';
+
+import { compileRepostSites, getLinkKey } from 'src/modules/repost-detection/link-key.ts';
+import { RepostTracker, type RepostEntry } from 'src/modules/repost-detection/repost-tracker.ts';
+import type { BotgeConfig } from 'src/types.ts';
+
+const exampleConfig = JSON.parse(readFileSync('botge.example.config.json', 'utf8')) as BotgeConfig;
+const { repostDetection } = exampleConfig;
+if (repostDetection?.enabled !== true)
+  throw new Error('Example config should enable repostDetection.');
+const sites = compileRepostSites(repostDetection.sites);
+
+describe('getLinkKey', () => {
+  const videoId = 'dQw4w9WgXcQ';
+
+  test.each([
+    `https://www.youtube.com/watch?v=${videoId}`,
+    `https://www.youtube.com/watch?v=${videoId}&t=42s`,
+    `https://youtube.com/watch?si=abc&v=${videoId}`,
+    `https://m.youtube.com/watch?v=${videoId}`,
+    `https://youtu.be/${videoId}`,
+    `https://youtu.be/${videoId}?si=tracking123`,
+    `https://www.youtube.com/shorts/${videoId}`,
+    `https://www.youtube.com/shorts/${videoId}?feature=share`,
+    `  https://youtu.be/${videoId}  `,
+    `<https://youtu.be/${videoId}>`
+  ])('youtube: %s', (content) => {
+    expect(getLinkKey(content, sites)).toBe(`youtube:${videoId}`);
+  });
+
+  const statusId = '2130150379124068744';
+
+  test.each([
+    `https://x.com/kissmeow6/status/${statusId}`,
+    `https://fixupx.com/kissmeow6/status/${statusId}`,
+    `https://girlcockx.com/kissmeow6/status/${statusId}`,
+    `https://twitter.com/kissmeow6/status/${statusId}`,
+    `https://x.com/kissmeow6/status/${statusId}?s=20`,
+    `https://x.com/kissmeow6/status/${statusId}/video/1`,
+    `https://fixupx.com/someoneelse/status/${statusId}/photo/2?t=abc`
+  ])('x: %s', (content) => {
+    expect(getLinkKey(content, sites)).toBe(`x:${statusId}`);
+  });
+
+  const postId = '1abc2de';
+
+  test.each([
+    `https://www.reddit.com/r/pathofexile/comments/${postId}/some_title/`,
+    `https://reddit.com/r/pathofexile/comments/${postId}`,
+    `https://old.reddit.com/r/pathofexile/comments/${postId}/some_title/?utm_source=share`,
+    `https://www.reddit.com/r/pathofexile/comments/${postId}/some_title/kx9z0ab/`,
+    `https://www.reddit.com/comments/${postId}`,
+    `https://www.reddit.com/user/someone/comments/${postId}/title/`,
+    `https://www.reddit.com/gallery/${postId}`,
+    `https://www.rxddit.com/r/pathofexile/comments/${postId}/some_title/`,
+    `https://redd.it/${postId}`
+  ])('reddit: %s', (content) => {
+    expect(getLinkKey(content, sites)).toBe(`reddit:${postId}`);
+  });
+
+  test('reddit share links only match the same share link', () => {
+    const share = 'https://www.reddit.com/r/pathofexile/s/AbC123xYz';
+    expect(getLinkKey(share, sites)).toBe('reddit:AbC123xYz');
+    expect(getLinkKey(`${share}?utm=1`, sites)).toBe('reddit:AbC123xYz');
+  });
+
+  test.each([
+    'https://www.pathofexile.com/forum/view-thread/4011278',
+    'https://pathofexile.com/forum/view-thread/4011278/page/2',
+    'https://www.pathofexile.com/forum/view-thread/4011278?foo=bar#p123'
+  ])('pathofexile: %s', (content) => {
+    expect(getLinkKey(content, sites)).toBe('pathofexile:4011278');
+  });
+
+  test.each([
+    'https://pathofexile2.com/community/post/55',
+    'https://www.pathofexile2.com/community/post/55?lang=en',
+    'https://pathofexile2.com/community/post/55/'
+  ])('pathofexile2: %s', (content) => {
+    expect(getLinkKey(content, sites)).toBe('pathofexile2:55');
+  });
+
+  test('pathofexile and pathofexile2 are different sites', () => {
+    expect(getLinkKey('https://www.pathofexile.com/forum/view-thread/55', sites)).not.toBe(
+      getLinkKey('https://pathofexile2.com/community/post/55', sites)
+    );
+  });
+
+  test.each([
+    `look at this https://youtu.be/${videoId}`,
+    `https://youtu.be/${videoId} lol`,
+    `https://youtu.be/${videoId} https://youtu.be/${videoId}`,
+    'https://example.com/watch?v=dQw4w9WgXcQ',
+    'https://www.youtube.com/channel/UCuAXFkgsw1L7xaCfnd5JJOw',
+    'https://x.com/kissmeow6',
+    'https://notx.com/kissmeow6/status/2130150379124068744',
+    'https://x.com/kissmeow6/status/2130150379124068744abc',
+    'https://www.reddit.com/r/pathofexile/',
+    'https://www.reddit.com/r/pathofexile/wiki/index',
+    'https://www.pathofexile.com/forum/view-forum/patch-notes',
+    'https://www.pathofexile.com/forum/view-thread/4011278abc',
+    'https://pathofexile2.com/community',
+    'https://notpathofexile2.com/community/post/55',
+    'just text'
+  ])('ignored: %s', (content) => {
+    expect(getLinkKey(content, sites)).toBeUndefined();
+  });
+
+  test('pattern without id group is rejected', () => {
+    expect(() =>
+      compileRepostSites([{ name: 'bad', patterns: ['^https://a\\.com/(\\d+)'] }])
+    ).toThrow();
+  });
+});
+
+describe('RepostTracker', () => {
+  const HOUR = 3_600_000;
+  const entry = (messageId: string, postedAt: number): RepostEntry => ({
+    messageId,
+    url: `https://discord.com/channels/1/2/${messageId}`,
+    authorName: 'someone',
+    postedAt
+  });
+
+  test('finds the earliest post within the window', () => {
+    const tracker = new RepostTracker(24 * HOUR);
+    tracker.track('k', entry('a', 0));
+    tracker.track('k', entry('b', HOUR));
+
+    expect(tracker.findOriginal('k', 2 * HOUR)?.messageId).toBe('a');
+    expect(tracker.findOriginal('other', 2 * HOUR)).toBeUndefined();
+  });
+
+  test('expired posts are dropped', () => {
+    const tracker = new RepostTracker(24 * HOUR);
+    tracker.track('k', entry('a', 0));
+    tracker.track('k', entry('b', 10 * HOUR));
+
+    expect(tracker.findOriginal('k', 25 * HOUR)?.messageId).toBe('b');
+    expect(tracker.findOriginal('k', 35 * HOUR)).toBeUndefined();
+    expect(tracker.size).toBe(0);
+  });
+
+  test('prune drops expired posts everywhere', () => {
+    const tracker = new RepostTracker(24 * HOUR);
+    tracker.track('k1', entry('a', 0));
+    tracker.track('k2', entry('b', 20 * HOUR));
+    tracker.prune(30 * HOUR);
+
+    expect(tracker.keyOf('a')).toBeUndefined();
+    expect(tracker.keyOf('b')).toBe('k2');
+  });
+
+  test('deleted original falls back to the next post', () => {
+    const tracker = new RepostTracker(24 * HOUR);
+    tracker.track('k', entry('a', 0));
+    tracker.track('k', entry('b', HOUR));
+    tracker.untrack('a');
+
+    expect(tracker.findOriginal('k', 2 * HOUR)?.messageId).toBe('b');
+    tracker.untrack('b');
+    expect(tracker.findOriginal('k', 2 * HOUR)).toBeUndefined();
+  });
+
+  test('re-tracking a message moves it and keeps time order', () => {
+    const tracker = new RepostTracker(24 * HOUR);
+    tracker.track('k1', entry('a', 0));
+    tracker.track('k2', entry('b', 5 * HOUR));
+    // 'a' edited to the link in k2; it was posted earlier, so it becomes the original
+    tracker.track('k2', entry('a', 0));
+
+    expect(tracker.keyOf('a')).toBe('k2');
+    expect(tracker.findOriginal('k1', HOUR)).toBeUndefined();
+    expect(tracker.findOriginal('k2', 6 * HOUR)?.messageId).toBe('a');
+  });
+});

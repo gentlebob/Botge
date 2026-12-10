@@ -5,7 +5,6 @@ import { MessageFlags, type ModalSubmitInteraction } from 'discord.js';
 import { PingForPingListMessageBuilder } from '../../modules/message-builders/ping-for-ping-list-message-builder.ts';
 import { TwitchClipMessageBuilder } from '../../modules/message-builders/twitch-clip-message-builder.ts';
 import { EmoteMessageBuilder } from '../../modules/message-builders/emote-message-builder.ts';
-import { MediaMessageBuilder } from '../../modules/message-builders/media-message-builder.ts';
 import {
   getBaseCustomIdFromCustomId,
   getMessageBuilderTypeFromCustomId,
@@ -332,7 +331,6 @@ export function modalSubmitHandler(
         | readonly Readonly<PingForPingListMessageBuilder>[]
         | readonly Readonly<TwitchClipMessageBuilder>[]
         | readonly Readonly<EmoteMessageBuilder>[]
-        | readonly Readonly<MediaMessageBuilder>[]
         | undefined => {
         if (messageBuilderType === PingForPingListMessageBuilder.messageBuilderType)
           return messageBuilderManager.pingForPingListMessageBuilders;
@@ -340,8 +338,6 @@ export function modalSubmitHandler(
           return messageBuilderManager.twitchClipMessageBuilders;
         else if (messageBuilderType === EmoteMessageBuilder.messageBuilderType)
           return messageBuilderManager.emoteMessageBuilders;
-        else if (messageBuilderType === MediaMessageBuilder.messageBuilderType)
-          return messageBuilderManager.mediaMessageBuilders;
         return undefined;
       })();
       if (messageBuilders === undefined) return;
@@ -353,7 +349,6 @@ export function modalSubmitHandler(
             | Readonly<TwitchClipMessageBuilder>
             | Readonly<EmoteMessageBuilder>
             | Readonly<PingForPingListMessageBuilder>
-            | Readonly<MediaMessageBuilder>
         ) => messageBuilder.counter === counter
       );
       if (messageBuilderIndex === -1) return;

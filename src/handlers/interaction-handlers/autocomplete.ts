@@ -327,22 +327,6 @@ export function autocompleteHandler(
 
           await interaction.respond(options.slice(0, MAX_OPTIONS_LENGTH));
         }
-      } else if (interactionCommandName === SLASH_COMMAND_NAMES.media) {
-        if (focusedOptionName === 'name') {
-          const mediaNames: readonly string[] = databaseManager.mediaDatabase
-            .getAllMedia(interaction.user.id)
-            .map((media) => media.name)
-            .filter((mediaName) =>
-              mediaName.includes(focusedOptionValue.trim().toLocaleLowerCase())
-            );
-          const options: readonly ApplicationCommandOptionChoiceData<string>[] = mediaNames.map(
-            (mediaName) => {
-              return { name: mediaName, value: mediaName };
-            }
-          );
-
-          await interaction.respond(options.slice(0, MAX_OPTIONS_LENGTH));
-        }
       } else if (interactionCommandName === SLASH_COMMAND_NAMES.quote) {
         if (focusedOptionName === 'name') {
           const quoteNames: readonly string[] = databaseManager.quoteDatabase

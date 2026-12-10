@@ -15,7 +15,7 @@ import type {
   ReadonlyActionRowBuilderMessageActionRowComponentBuilder
 } from '../../types.ts';
 
-import { MEDIA_LIST_AND_QUOTE_LIST } from '../discord/commands.ts';
+import { QUOTE_LIST } from '../discord/commands.ts';
 
 import { BaseMessageBuilder, getCustomId } from './base.ts';
 
@@ -51,7 +51,7 @@ export class QuoteMessageBuilder extends BaseMessageBuilder<
         .addFields({ name: 'Date Added (UTC)', value: dateAdded.toUTCString() })
         .addFields({ name: 'Content', value: content })
         .setFooter({
-          text: `${this.currentIndex + 1}/${this.arrayLength}. ${this.#sortedByText === MEDIA_LIST_AND_QUOTE_LIST.sortBy.alphabetical ? 'Sorted alphabetically' : `Sorted by ${this.#sortedByText}`}.`
+          text: `${this.currentIndex + 1}/${this.arrayLength}. ${this.#sortedByText === QUOTE_LIST.sortBy.alphabetical ? 'Sorted alphabetically' : `Sorted by ${this.#sortedByText}`}.`
         });
 
       return { embeds: [embed], components: [this.row, this.#extraRow] };

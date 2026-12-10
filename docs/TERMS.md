@@ -23,8 +23,8 @@ You are responsible for any text, data, links, images, media, or other material 
 reference, save, or cause Botge to process (“User Content”). You must have the rights and
 permissions required to submit and use that User Content.
 
-Botge may process User Content to provide commands and integrations, including storing saved media
-and quotes, scheduling ping messages, translating text, generating AI responses, and indexing chat
+Botge may process User Content to provide commands and integrations, including storing saved quotes,
+scheduling ping messages, translating text, generating AI responses, and indexing chat
 messages when optional chat features are enabled. These activities are described in the
 [Privacy Policy](https://github.com/MrewyOrg/Botge/blob/main/docs/PRIVACY.md).
 
@@ -42,10 +42,10 @@ Users may not submit or distribute content that contains or promotes:
 
 Violation of this section may result in suspension or termination of access to a deployment.
 
-## Media and third-party integrations
+## Saved content and third-party integrations
 
-When you use a command that saves media or quotes, the operator may store the relevant URL, content,
-name, and date-added information until it is removed by the applicable command or the operator.
+When you use a command that saves quotes, the operator may store the relevant content, name, and
+date-added information until it is removed by the applicable command or the operator.
 Scheduled ping data is normally removed after the ping is delivered. The Software does not guarantee
 a particular retention period.
 

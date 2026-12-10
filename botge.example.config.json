@@ -27,22 +27,72 @@
       "poe2",
       "settings",
       "pinglist",
-      "media",
-      "medialist",
       "quote",
       "quotelist",
       "clear"
     ],
 
-    "activeContextMenuCommands": [
-      "ChatGPT Explain",
-      "Add Media",
-      "Remove Media",
-      "Translate",
-      "Add Quote",
-      "Remove Quote"
-    ]
+    "activeContextMenuCommands": ["ChatGPT Explain", "Translate", "Add Quote", "Remove Quote"]
   },
 
-  "ollama": { "enabled": false }
+  "ollama": { "enabled": false },
+
+  "llm": {
+    "baseUrl": "https://opencode.ai/inference/go/openai/v1",
+    "model": "grok-4.7",
+    "options": { "max_output_tokens": 400 },
+    "headers": { "User-Agent": "botge/1.0" },
+    "sessionHeader": "x-opencode-session",
+    "sendSafetyIdentifier": false
+  },
+
+  "repostDetection": {
+    "enabled": true,
+    "windowHours": 24,
+    "sites": [
+      {
+        "name": "youtube",
+        "patterns": [
+          "^https?://(?:(?:www|m|music)\\.)?youtube\\.com/watch\\?(?:[^#]*&)?v=(?<id>[\\w-]{11})(?=[/?#&]|$)",
+          "^https?://youtu\\.be/(?<id>[\\w-]{11})(?=[/?#&]|$)",
+          "^https?://(?:(?:www|m)\\.)?youtube\\.com/shorts/(?<id>[\\w-]{11})(?=[/?#&]|$)"
+        ]
+      },
+      {
+        "name": "x",
+        "patterns": [
+          "^https?://(?:(?:www|mobile)\\.)?(?:x|twitter|fixupx|fxtwitter|vxtwitter|fixvx|girlcockx)\\.com/[^/?#]+/status/(?<id>\\d+)(?=[/?#&]|$)"
+        ]
+      },
+      {
+        "name": "reddit",
+        "patterns": [
+          "^https?://(?:(?:www|old|new|np|m|sh)\\.)?(?:reddit|rxddit|vxreddit)\\.com/(?:(?:r|u|user)/[^/?#]+/)?(?:comments|gallery)/(?<id>[a-z0-9]+)(?=[/?#&]|$)",
+          "^https?://redd\\.it/(?<id>[a-z0-9]+)(?=[/?#&]|$)",
+          "^https?://(?:(?:www|m)\\.)?reddit\\.com/r/[^/?#]+/s/(?<id>[a-z0-9]+)(?=[/?#&]|$)"
+        ]
+      },
+      {
+        "name": "pathofexile",
+        "patterns": [
+          "^https?://(?:www\\.)?pathofexile\\.com/forum/view-thread/(?<id>\\d+)(?=[/?#&]|$)"
+        ]
+      },
+      {
+        "name": "pathofexile2",
+        "patterns": [
+          "^https?://(?:www\\.)?pathofexile2\\.com/community/post/(?<id>\\d+)(?=[/?#&]|$)"
+        ]
+      }
+    ],
+    "replies": [
+      "🚨 REPOST ALERT 🚨 {author} already posted this {time}: {link}",
+      "Déjà vu... {author} beat you to it {time} → {link}",
+      "Certified repost™. Original by {author}, {time}: {link}",
+      "I've seen this one before. {link}",
+      "Fresh out of the oven {time}, courtesy of {author}: {link}",
+      "Bro is lagging {time} behind. Original: {link}"
+    ],
+    "activeChatChannels": []
+  }
 }

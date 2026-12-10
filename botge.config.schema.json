@@ -92,8 +92,6 @@
               "poe2",
               "settings",
               "pinglist",
-              "media",
-              "medialist",
               "quote",
               "quotelist",
               "clear"
@@ -115,8 +113,6 @@
             "poe2",
             "settings",
             "pinglist",
-            "media",
-            "medialist",
             "quote",
             "quotelist",
             "clear"
@@ -131,24 +127,10 @@
           "items": {
             "type": "string",
 
-            "enum": [
-              "ChatGPT Explain",
-              "Add Media",
-              "Remove Media",
-              "Translate",
-              "Add Quote",
-              "Remove Quote"
-            ]
+            "enum": ["ChatGPT Explain", "Translate", "Add Quote", "Remove Quote"]
           },
 
-          "default": [
-            "ChatGPT Explain",
-            "Add Media",
-            "Remove Media",
-            "Translate",
-            "Add Quote",
-            "Remove Quote"
-          ],
+          "default": ["ChatGPT Explain", "Translate", "Add Quote", "Remove Quote"],
 
           "description": "Context menu commands to activate."
         }
@@ -320,6 +302,128 @@
               "activeChatChannels"
             ]
           }
+        }
+      ]
+    },
+
+    "llm": {
+      "type": "object",
+      "additionalProperties": false,
+
+      "description": "OpenAI-compatible Responses API used by /chatgpt and \"ChatGPT Explain\". The API key comes from OPENAI_API_KEY. Omitted fields use the defaults.",
+
+      "properties": {
+        "baseUrl": {
+          "type": "string",
+          "default": "https://opencode.ai/inference/go/openai/v1",
+
+          "description": "Base URL of the OpenAI-compatible API, e.g. https://api.openai.com/v1 for OpenAI."
+        },
+
+        "model": {
+          "type": "string",
+          "default": "grok-4.7",
+
+          "description": "Model ID. Use a model that accepts image input for image prompts."
+        },
+
+        "options": {
+          "type": "object",
+          "additionalProperties": true,
+          "default": { "max_output_tokens": 400 },
+
+          "description": "Extra Responses API parameters sent with every request, merged over the defaults. model, input, instructions and stream are set by the bot.",
+
+          "properties": {
+            "max_output_tokens": { "type": "integer", "minimum": 1 },
+            "temperature": { "type": "number", "minimum": 0, "maximum": 2 },
+            "top_p": { "type": "number", "minimum": 0, "maximum": 1 },
+            "reasoning": {
+              "type": "object",
+              "properties": {
+                "effort": { "type": "string" }
+              }
+            }
+          }
+        },
+
+        "headers": {
+          "type": "object",
+          "additionalProperties": { "type": "string" },
+          "default": { "User-Agent": "botge/1.0" },
+
+          "description": "Extra HTTP headers sent with every request, merged over the defaults."
+        },
+
+        "sessionHeader": {
+          "type": ["string", "null"],
+          "default": "x-opencode-session",
+
+          "description": "Header carrying a stable per-channel session ID (required by OpenCode Go for routing and prompt caching). Set to null for providers that don't use one."
+        },
+
+        "sendSafetyIdentifier": {
+          "type": "boolean",
+          "default": false,
+
+          "description": "Send the Discord user ID as safety_identifier (OpenAI-specific; other providers may reject it)."
+        }
+      }
+    },
+
+    "repostDetection": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "default": false,
+          "description": "Reply when a link that was posted recently is posted again."
+        },
+        "windowHours": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "default": 24,
+          "description": "How long a posted link counts as recent."
+        },
+        "sites": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "Site name, part of the normalized link key."
+              },
+              "patterns": {
+                "type": "array",
+                "items": { "type": "string" },
+                "minItems": 1,
+                "description": "Case-insensitive regexes matched against the URL. Each must capture the content ID in a group named \"id\"; links with the same site name and ID are the same link."
+              }
+            },
+            "required": ["name", "patterns"]
+          },
+          "description": "Sites whose links are tracked. Other links are ignored."
+        },
+        "replies": {
+          "type": "array",
+          "items": { "type": "string" },
+          "minItems": 1,
+          "description": "Replies chosen at random. {link}: original message link, {author}: original poster's name, {time}: when it was posted (relative)."
+        },
+        "activeChatChannels": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Channel IDs where reposts are detected. Reposts are only detected within the same channel."
+        }
+      },
+      "required": ["enabled"],
+      "allOf": [
+        {
+          "if": { "properties": { "enabled": { "const": true } } },
+          "then": { "required": ["windowHours", "sites", "replies", "activeChatChannels"] }
         }
       ]
     }

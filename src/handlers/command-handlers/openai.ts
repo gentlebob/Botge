@@ -7,6 +7,7 @@ import {
   getOptionValueWithoutUndefined
 } from '../../utils/public/get-option-value.ts';
 import { logError } from '../../utils/public/log-error.ts';
+import { createLlmResponse } from '../../api/llm.ts';
 import type { ReadonlyOpenAI, OpenAIResponseInput } from '../../types.ts';
 import type { Guild } from '../../modules/discord/guild.ts';
 
@@ -33,7 +34,7 @@ export function chatgptHandler(openai: ReadonlyOpenAI | undefined) {
     try {
       const prompt = getOptionValueWithoutUndefined<string>(interaction, 'prompt');
       const image = getOptionValue<string>(interaction, 'image');
-      const instructions = ((): string | undefined => {
+      const instructions = ((): string => {
         const instruction = getOptionValue<string>(interaction, 'instruction');
 
         let instructions_ = instruction === 'No instruction.' ? '' : 'Be concise.';
@@ -73,16 +74,13 @@ export function chatgptHandler(openai: ReadonlyOpenAI | undefined) {
         return inputImage ?? [{ role: 'user', content: prompt }];
       })();
 
-      // ! 1 token is around 4 english characters
-      const response = await openai.responses.create({
-        model: 'gpt-6-astra',
-        input: input,
-        max_output_tokens: 400,
-        instructions: instructions ?? null,
-        safety_identifier: interaction.user.id
-      });
-
-      const messageContent = response.output_text;
+      const messageContent = await createLlmResponse(
+        openai,
+        input,
+        instructions,
+        interaction.user.id,
+        interaction.channelId
+      );
       const reply =
         messageContent.length > MAX_DISCORD_MESSAGE_LENGTH ?
           messageContent.slice(0, MAX_DISCORD_MESSAGE_LENGTH - 5) + ' ...'

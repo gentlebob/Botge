@@ -54,6 +54,36 @@ export type BotgeConfig = {
     readonly activeContextMenuCommands: readonly string[];
   };
   readonly ollama: { readonly enabled: false } | OllamaConfig;
+  readonly repostDetection?: RepostDetectionConfig;
+  readonly llm?: Partial<LlmConfig>;
+};
+
+// Extra Responses API parameters (max_output_tokens, temperature, reasoning, ...)
+// sent with every request. The bot itself sets model, input and instructions.
+export type LlmRequestOptions = Readonly<
+  Omit<
+    OpenAI.Responses.ResponseCreateParamsNonStreaming,
+    'model' | 'input' | 'instructions' | 'stream'
+  >
+>;
+
+export type LlmConfig = {
+  readonly baseUrl: string;
+  readonly model: string;
+  readonly options: LlmRequestOptions;
+  readonly headers: Readonly<Record<string, string>>;
+  readonly sessionHeader: string | null;
+  readonly sendSafetyIdentifier: boolean;
+};
+
+export type RepostDetectionConfig = { readonly enabled: false } | RepostDetectionEnabledConfig;
+
+export type RepostDetectionEnabledConfig = {
+  readonly enabled: true;
+  readonly windowHours: number;
+  readonly sites: readonly { readonly name: string; readonly patterns: readonly string[] }[];
+  readonly replies: readonly string[];
+  readonly activeChatChannels: readonly string[];
 };
 
 export type OllamaConfig = {
@@ -199,13 +229,6 @@ export type Ping = {
   readonly userIdRemoved: boolean | null;
 };
 
-export type Media = {
-  readonly url: string;
-  readonly name: string;
-  readonly dateAdded: Readonly<Date>;
-  readonly tenorUrl?: string;
-};
-
 export type Quote = {
   readonly content: string;
   readonly name: string;
@@ -228,11 +251,6 @@ export type PingForPingMeMessageBuilderTransformFunctionReturnType = {
 };
 
 export type PingForPingListMessageBuilderTransformFunctionReturnType = {
-  readonly embeds: readonly ReadonlyEmbedBuilder[];
-  readonly components: readonly ReadonlyActionRowBuilderMessageActionRowComponentBuilder[];
-};
-
-export type MediaMessageBuilderTransformFunctionReturnType = {
   readonly embeds: readonly ReadonlyEmbedBuilder[];
   readonly components: readonly ReadonlyActionRowBuilderMessageActionRowComponentBuilder[];
 };

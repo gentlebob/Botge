@@ -33,8 +33,6 @@ export const SLASH_COMMAND_NAMES = {
   poe2: 'poe2',
   settings: 'settings',
   pingList: 'pinglist',
-  media: 'media',
-  mediaList: 'medialist',
   quote: 'quote',
   quoteList: 'quotelist',
   clear: 'clear'
@@ -42,8 +40,6 @@ export const SLASH_COMMAND_NAMES = {
 
 export const CONTEXT_MENU_COMMAND_NAMES = {
   chatGptExplain: 'ChatGPT Explain',
-  addMedia: 'Add Media',
-  removeMedia: 'Remove Media',
   translate: 'Translate',
   addQuote: 'Add Quote',
   removeQuote: 'Remove Quote'
@@ -51,7 +47,7 @@ export const CONTEXT_MENU_COMMAND_NAMES = {
 
 export const PING_LIST = { type: { own: 'own', every: 'every' }, timezone: 'timezone' } as const;
 
-export const MEDIA_LIST_AND_QUOTE_LIST = { sortBy: { alphabetical: 'alphabetical' } } as const;
+export const QUOTE_LIST = { sortBy: { alphabetical: 'alphabetical' } } as const;
 
 const emote: ReadonlySlashCommandOptionsOnlyBuilder = new SlashCommandBuilder()
   .setName(SLASH_COMMAND_NAMES.emote)
@@ -277,32 +273,6 @@ const pingList: ReadonlySlashCommandOptionsOnlyBuilder = new SlashCommandBuilder
       .setAutocomplete(true)
   );
 
-const media: ReadonlySlashCommandOptionsOnlyBuilder = new SlashCommandBuilder()
-  .setName(SLASH_COMMAND_NAMES.media)
-  .setDescription('Get a media')
-  .addStringOption((option: ReadonlySlashCommandStringOption) =>
-    option
-      .setName('name')
-      .setDescription("The media's name")
-      .setRequired(true)
-      .setAutocomplete(true)
-  )
-  .setContexts(InteractionContextType.Guild, InteractionContextType.PrivateChannel);
-
-const mediaList: ReadonlySlashCommandOptionsOnlyBuilder = new SlashCommandBuilder()
-  .setName(SLASH_COMMAND_NAMES.mediaList)
-  .setDescription('Media list')
-  .addStringOption((option: ReadonlySlashCommandStringOption) =>
-    option
-      .setName('sortby')
-      .setDescription('Sort. Default: date added (newest first)')
-      .addChoices({
-        name: 'Alphabetical Order',
-        value: MEDIA_LIST_AND_QUOTE_LIST.sortBy.alphabetical
-      })
-  )
-  .setContexts(InteractionContextType.Guild, InteractionContextType.PrivateChannel);
-
 const quote: ReadonlySlashCommandOptionsOnlyBuilder = new SlashCommandBuilder()
   .setName(SLASH_COMMAND_NAMES.quote)
   .setDescription('Get a quote')
@@ -322,10 +292,7 @@ const quoteList: ReadonlySlashCommandOptionsOnlyBuilder = new SlashCommandBuilde
     option
       .setName('sortby')
       .setDescription('Sort. Default: date added (newest first)')
-      .addChoices({
-        name: 'Alphabetical Order',
-        value: MEDIA_LIST_AND_QUOTE_LIST.sortBy.alphabetical
-      })
+      .addChoices({ name: 'Alphabetical Order', value: QUOTE_LIST.sortBy.alphabetical })
   )
   .setContexts(InteractionContextType.Guild, InteractionContextType.PrivateChannel);
 
@@ -336,16 +303,6 @@ const clear: ReadonlySlashCommandOptionsOnlyBuilder = new SlashCommandBuilder()
 
 const chatGptExplain: ReadonlyContextMenuCommandBuilder = new ContextMenuCommandBuilder()
   .setName(CONTEXT_MENU_COMMAND_NAMES.chatGptExplain)
-  .setType(ApplicationCommandType.Message)
-  .setContexts(InteractionContextType.Guild, InteractionContextType.PrivateChannel);
-
-const addMedia: ReadonlyContextMenuCommandBuilder = new ContextMenuCommandBuilder()
-  .setName(CONTEXT_MENU_COMMAND_NAMES.addMedia)
-  .setType(ApplicationCommandType.Message)
-  .setContexts(InteractionContextType.Guild, InteractionContextType.PrivateChannel);
-
-const removeMedia: ReadonlyContextMenuCommandBuilder = new ContextMenuCommandBuilder()
-  .setName(CONTEXT_MENU_COMMAND_NAMES.removeMedia)
   .setType(ApplicationCommandType.Message)
   .setContexts(InteractionContextType.Guild, InteractionContextType.PrivateChannel);
 
@@ -388,8 +345,6 @@ export function getCommands(
       poe2,
       settings,
       pingList,
-      media,
-      mediaList,
       quote,
       quoteList,
       clear
@@ -401,8 +356,6 @@ export function getCommands(
   const activeContextMenuCommands = ((): readonly ReadonlyContextMenuCommandBuilder[] => {
     const activeContextMenuCommands_: ReadonlyContextMenuCommandBuilder[] = [
       chatGptExplain,
-      addMedia,
-      removeMedia,
       translateContextMenuCommand,
       addQuote,
       removeQuote

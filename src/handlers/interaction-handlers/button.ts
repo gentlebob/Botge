@@ -33,11 +33,6 @@ import {
   DELETE_EMOTE_BUTTON_BASE_CUSTOM_ID
 } from '../../modules/message-builders/emote-message-builder.ts';
 import {
-  MediaMessageBuilder,
-  DELETE_MEDIA_BUTTON_BASE_CUSTOM_ID,
-  RENAME_MEDIA_BUTTON_BASE_CUSTOM_ID
-} from '../../modules/message-builders/media-message-builder.ts';
-import {
   QuoteMessageBuilder,
   DELETE_QUOTE_BUTTON_BASE_CUSTOM_ID,
   RENAME_QUOTE_BUTTON_BASE_CUSTOM_ID
@@ -73,7 +68,6 @@ import {
 import type {
   TwitchClipMessageBuilderTransformFunctionReturnType,
   EmoteMessageBuilderTransformFunctionReturnType,
-  MediaMessageBuilderTransformFunctionReturnType,
   QuoteMessageBuilderTransformFunctionReturnType,
   PingForPingMeMessageBuilderReplies,
   PingForPingListMessageBuilderTransformFunctionReturnType
@@ -101,15 +95,10 @@ export const EMOTE_BORDER_COLOR_TEXT_INPUT_CUSTOM_ID = 'emoteBorderColorTextInpu
 
 const MAX_ROLE_SELECT_MENU_VALUES = 10 as const;
 
-const RENAME_MEDIA_MODAL_BASE_CUSTOM_ID = 'renameMediaModal' as const;
-const RENAME_MEDIA_MODAL_NAME_TEXT_INPUT_CUSTOM_ID = 'renameMediaModalNameTextInput' as const;
-const RENAME_MEDIA_MODAL_CUSTOM_ID_SEPARATOR = '-' as const;
-
 const RENAME_QUOTE_MODAL_BASE_CUSTOM_ID = 'renameQuoteModal' as const;
 const RENAME_QUOTE_MODAL_NAME_TEXT_INPUT_CUSTOM_ID = 'renameQuoteModalNameTextInput' as const;
 const RENAME_QUOTE_MODAL_CUSTOM_ID_SEPARATOR = '-' as const;
 
-let RENAME_MEDIA_MODAL_COUNTER = 0;
 let RENAME_QUOTE_MODAL_COUNTER = 0;
 
 export function buttonHandler(
@@ -396,7 +385,6 @@ export function buttonHandler(
         | readonly Readonly<PingForPingListMessageBuilder>[]
         | readonly Readonly<TwitchClipMessageBuilder>[]
         | readonly Readonly<EmoteMessageBuilder>[]
-        | readonly Readonly<MediaMessageBuilder>[]
         | readonly Readonly<QuoteMessageBuilder>[]
         | undefined => {
         if (messageBuilderType === PingForPingListMessageBuilder.messageBuilderType)
@@ -405,8 +393,6 @@ export function buttonHandler(
           return messageBuilderManager.twitchClipMessageBuilders;
         else if (messageBuilderType === EmoteMessageBuilder.messageBuilderType)
           return messageBuilderManager.emoteMessageBuilders;
-        else if (messageBuilderType === MediaMessageBuilder.messageBuilderType)
-          return messageBuilderManager.mediaMessageBuilders;
         else if (messageBuilderType === QuoteMessageBuilder.messageBuilderType)
           return messageBuilderManager.quoteMessageBuilders;
         else return undefined;
@@ -421,7 +407,6 @@ export function buttonHandler(
           messageBuilder_:
             | Readonly<TwitchClipMessageBuilder>
             | Readonly<EmoteMessageBuilder>
-            | Readonly<MediaMessageBuilder>
             | Readonly<QuoteMessageBuilder>
             | Readonly<PingForPingListMessageBuilder>
         ) => messageBuilder_.counter === counter
@@ -441,7 +426,6 @@ export function buttonHandler(
       let reply:
         | EmoteMessageBuilderTransformFunctionReturnType
         | TwitchClipMessageBuilderTransformFunctionReturnType
-        | MediaMessageBuilderTransformFunctionReturnType
         | QuoteMessageBuilderTransformFunctionReturnType
         | PingForPingListMessageBuilderTransformFunctionReturnType
         | undefined = undefined;
@@ -513,16 +497,6 @@ export function buttonHandler(
         } else {
           reply = undefined;
         }
-      } else if (baseCustomId === DELETE_MEDIA_BUTTON_BASE_CUSTOM_ID) {
-        const messageBuilder_ = messageBuilder as Readonly<MediaMessageBuilder>;
-        const { currentMedia } = messageBuilder_;
-
-        if (currentMedia !== undefined) {
-          databaseManager.mediaDatabase.delete(interaction.user.id, currentMedia);
-          reply = messageBuilder_.markCurrentAsDeleted();
-        } else {
-          reply = undefined;
-        }
       } else if (baseCustomId === DELETE_QUOTE_BUTTON_BASE_CUSTOM_ID) {
         const messageBuilder_ = messageBuilder as Readonly<QuoteMessageBuilder>;
         const { currentQuote } = messageBuilder_;
@@ -533,59 +507,6 @@ export function buttonHandler(
         } else {
           reply = undefined;
         }
-      } else if (baseCustomId === RENAME_MEDIA_BUTTON_BASE_CUSTOM_ID) {
-        const { mediaDatabase } = databaseManager;
-
-        const messageBuilder_ = messageBuilder as Readonly<MediaMessageBuilder>;
-        const { currentMedia } = messageBuilder_;
-
-        if (currentMedia === undefined) return undefined;
-        const modalCustomId = `${RENAME_MEDIA_MODAL_BASE_CUSTOM_ID}${RENAME_MEDIA_MODAL_CUSTOM_ID_SEPARATOR}${RENAME_MEDIA_MODAL_COUNTER++}`;
-        const modal = new ModalBuilder()
-          .setCustomId(modalCustomId)
-          .setTitle('Rename Media')
-          .addLabelComponents(
-            new LabelBuilder()
-              .setLabel('New Name')
-              .setDescription('The new name of the media.')
-              .setTextInputComponent(
-                new TextInputBuilder()
-                  .setCustomId(RENAME_MEDIA_MODAL_NAME_TEXT_INPUT_CUSTOM_ID)
-                  .setMaxLength(32)
-                  .setStyle(TextInputStyle.Short)
-                  .setPlaceholder('namege')
-                  .setRequired(true)
-              )
-          );
-        await interaction.showModal(modal);
-
-        const modalSubmitInteraction = await interaction
-          .awaitModalSubmit({
-            filter: (modalSubmitInteraction_: ModalSubmitInteraction): boolean =>
-              modalSubmitInteraction_.customId === modalCustomId,
-            time: 60000
-          })
-          .catch(() => undefined); //timeout catch
-        if (modalSubmitInteraction === undefined) return undefined;
-
-        const userId = modalSubmitInteraction.user.id;
-        const mediaName = modalSubmitInteraction.fields.getTextInputValue(
-          RENAME_MEDIA_MODAL_NAME_TEXT_INPUT_CUSTOM_ID
-        );
-        if (mediaDatabase.mediaNameExists(userId, mediaName)) {
-          await modalSubmitInteraction.reply({
-            content: 'There already is a media added with this name.',
-            flags: MessageFlags.Ephemeral
-          });
-          return undefined;
-        }
-
-        mediaDatabase.rename(userId, currentMedia.url, mediaName);
-        await modalSubmitInteraction.reply({
-          content: `Renamed media to ${mediaName}.`,
-          flags: MessageFlags.Ephemeral
-        });
-        return undefined;
       } else if (baseCustomId === RENAME_QUOTE_BUTTON_BASE_CUSTOM_ID) {
         const { quoteDatabase } = databaseManager;
 

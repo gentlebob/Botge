@@ -21,13 +21,12 @@ import { ensureDir, type Dirent } from 'fs-extra';
 import { Meilisearch } from 'meilisearch';
 import { DeepLClient } from 'deepl-node';
 import OpenAI from 'openai';
-import { Client, GatewayIntentBits } from 'discord.js';
+import { Client, GatewayIntentBits, Partials } from 'discord.js';
 import { getVoiceConnections } from '@discordjs/voice';
 
 import { BroadcasterNameAndPersonalEmoteSetsDatabase } from './database/broadcaster-name-and-personal-emote-sets-database.ts';
 import { PermittedRoleIdsDatabase } from './database/permitted-role-ids-database.ts';
 import { AddedEmotesDatabase } from './database/added-emotes-database.ts';
-import { MediaDatabase } from './database/media-database.ts';
 import { PingsDatabase } from './database/pings-database.ts';
 import { QuotesDatabase } from './database/quotes-database.ts';
 import { UsersDatabase } from './database/users-database.ts';
@@ -38,8 +37,11 @@ import { newGuild } from './utils/constructors/new-guild.ts';
 import { registerPings } from './utils/public/register-pings.ts';
 import { logError } from './utils/public/log-error.ts';
 
+import { repostTracker } from './modules/repost-detection/repost-detection.ts';
+
 import { TwitchClipsMeilisearch } from './api/twitch-clips-meilisearch.ts';
 import { CachedUrl } from './api/cached-url.ts';
+import { llmConfig } from './api/config/llm-config.ts';
 
 import { DatabaseManager } from './modules/bot/database-manager.ts';
 import { ApiManager } from './modules/bot/api-manager.ts';
@@ -75,7 +77,6 @@ const DATABASE_PATHS = {
   permitRoleIds: `${DATABASE_DIR}/permitRoleIds.sqlite`,
   broadcasterNameAndPersonalEmoteSets: `${DATABASE_DIR}/broadcasterNameAndPersonalEmoteSets.sqlite`,
   users: `${DATABASE_DIR}/users.sqlite`,
-  media: `${DATABASE_DIR}/media.sqlite`,
   quote: `${DATABASE_DIR}/quote.sqlite`
 } as const;
 const COMMANDS_PATH = `${DATABASE_DIR}/commands.txt` as const;
@@ -135,7 +136,10 @@ const bot = await (async (): Promise<Readonly<Bot>> => {
       GatewayIntentBits.Guilds,
       GatewayIntentBits.GuildMessages,
       GatewayIntentBits.MessageContent
-    ]
+    ],
+    // Without this, edits/deletes of messages that fell out of the message
+    // cache emit no events, and the repost tracker would keep stale entries.
+    partials: [Partials.Message]
   });
 
   //apiManager
@@ -162,7 +166,13 @@ const bot = await (async (): Promise<Readonly<Bot>> => {
   const deepLClient: ReadonlyDeepLClient | undefined =
     DEEPL_API_KEY !== undefined ? new DeepLClient(DEEPL_API_KEY) : undefined;
   const openai: ReadonlyOpenAI | undefined =
-    OPENAI_API_KEY !== undefined ? new OpenAI({ apiKey: OPENAI_API_KEY }) : undefined;
+    OPENAI_API_KEY !== undefined ?
+      new OpenAI({
+        apiKey: OPENAI_API_KEY,
+        baseURL: llmConfig.baseUrl,
+        defaultHeaders: llmConfig.headers
+      })
+    : undefined;
 
   const apiManager: Readonly<ApiManager> = new ApiManager(
     twitchClipsMeiliSearch,
@@ -185,7 +195,6 @@ const bot = await (async (): Promise<Readonly<Bot>> => {
     DATABASE_PATHS.addedEmotes
   );
 
-  const mediaDatabase: Readonly<MediaDatabase> = new MediaDatabase(DATABASE_PATHS.media);
   const usersDatabase: Readonly<UsersDatabase> = new UsersDatabase(DATABASE_PATHS.users);
   const pingsDatabase: Readonly<PingsDatabase> = new PingsDatabase(DATABASE_PATHS.pings);
   const quoteDatabase: Readonly<QuotesDatabase> = new QuotesDatabase(DATABASE_PATHS.quote);
@@ -194,7 +203,6 @@ const bot = await (async (): Promise<Readonly<Bot>> => {
     broadcasterNameAndPersonalEmoteSetsDatabase,
     permittedRoleIdsDatabase,
     addedEmotesDatabase,
-    mediaDatabase,
     quoteDatabase,
     pingsDatabase,
     usersDatabase
@@ -340,6 +348,10 @@ scheduleJob('6 */6 * * *', async () => {
       guild.personalEmoteMatcherConstructor.refreshBTTVAndFFZPersonalEmotes()
     )
   );
+});
+
+scheduleJob('30 * * * *', () => {
+  repostTracker.prune(Date.now());
 });
 
 scheduleJob('12 */12 * * *', async () => {

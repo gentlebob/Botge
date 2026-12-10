@@ -6,10 +6,10 @@ import {
   scoreReplyOpportunity,
   generateReply,
   enqueueOllama,
+  runOllamaIfIdle,
   estimateTokensRaw,
   calibrateTokens,
-  PromptTooLongError,
-  OllamaQueueExpiredError
+  PromptTooLongError
 } from '../../api/ollama.ts';
 import { logError } from '../../utils/public/log-error.ts';
 import { ollamaConfig } from '../../api/config/ollama-config.ts';
@@ -23,9 +23,6 @@ type BufferEntry = {
 
 type TextChannel = OmitPartialGroupDMChannel<Message>['channel'];
 
-// A free-text evaluation that can't start within this long is dropped.
-const EVALUATION_MAX_QUEUE_WAIT_MS = 60_000;
-
 // Map of channelId → array of message objects
 const buffers = new Map<string, BufferEntry[]>();
 const lastReplyTime = new Map<string, number>();
@@ -35,14 +32,9 @@ function formatEntry(author: string, content: string): string {
 }
 
 /**
- * Format a channel's chat history as a readable string for the prompt.
- *
- * @param lastN - Only include the most recent N messages
+ * Format chat history entries as a readable string for the prompt.
  */
-function getFormattedHistory(channelId: string, lastN?: number): string {
-  const buffer = buffers.get(channelId) ?? [];
-  const entries = lastN === undefined ? buffer : buffer.slice(-lastN);
-
+function formatHistory(entries: readonly BufferEntry[]): string {
   return entries.map((msg: BufferEntry) => formatEntry(msg.author, msg.content)).join('\n');
 }
 
@@ -76,6 +68,22 @@ function bufferTokens(buffer: readonly BufferEntry[]): number {
 }
 
 /**
+ * Drop the oldest entries in place until they total at most targetTokens,
+ * always keeping the newest one. Returns how many were dropped.
+ */
+function trimEntries(entries: BufferEntry[], targetTokens: number): number {
+  let raw = entries.reduce((sum: number, msg: BufferEntry) => sum + msg.rawTokens, 0);
+  let drop = 0;
+  while (drop < entries.length - 1 && calibrateTokens(raw) > targetTokens) {
+    raw -= entries[drop].rawTokens;
+    drop++;
+  }
+  entries.splice(0, drop);
+
+  return drop;
+}
+
+/**
  * Drop the oldest messages until the history is at most targetTokens.
  * Always keeps the newest message, which is the one being replied to.
  *
@@ -86,45 +94,53 @@ function trimHistory(channelId: string, targetTokens: number): void {
   const buffer = buffers.get(channelId);
   if (buffer === undefined) return;
 
-  let raw = buffer.reduce((sum: number, msg: BufferEntry) => sum + msg.rawTokens, 0);
-  let drop = 0;
-  while (drop < buffer.length - 1 && calibrateTokens(raw) > targetTokens) {
-    raw -= buffer[drop].rawTokens;
-    drop++;
-  }
+  const drop = trimEntries(buffer, targetTokens);
   if (drop === 0) return;
 
-  buffer.splice(0, drop);
   console.log(
     `✂️  Trimmed ${drop} messages from ${channelId} history (~${bufferTokens(buffer)} tokens kept)`
   );
 }
 
 /**
- * Run a prompt with the channel's current history. If it wouldn't fit in
- * num_ctx, trim the history by the excess (and at least to the low watermark)
- * and retry once.
+ * Copy of a channel's history as it is right now, for a prompt that runs later
+ * but must see the conversation up to this point (e.g. the message to reply to
+ * must stay the last one). It shares its prefix with the live history, so the
+ * KV cache still applies.
+ */
+function snapshotHistory(channelId: string): BufferEntry[] {
+  return [...(buffers.get(channelId) ?? [])];
+}
+
+/**
+ * Run a prompt with the channel's history: the live one, or `snapshot` if
+ * given. If it wouldn't fit in num_ctx, trim the history by the excess (and at
+ * least to the low watermark) and retry once. The live history is always
+ * trimmed too, so later prompts fit.
  */
 async function withFittedHistory<T>(
   channelId: string,
-  run: (history: string) => Promise<T>
+  run: (history: string) => Promise<T>,
+  snapshot?: BufferEntry[]
 ): Promise<T> {
   if (!ollamaConfig.enabled) throw new Error('Ollama is not enabled.');
 
+  const entries = (): readonly BufferEntry[] => snapshot ?? buffers.get(channelId) ?? [];
+
   try {
-    return await run(getFormattedHistory(channelId));
+    return await run(formatHistory(entries()));
   } catch (error) {
     if (!(error instanceof PromptTooLongError)) throw error;
 
-    const current = bufferTokens(buffers.get(channelId) ?? []);
     const target = Math.min(
-      current - error.excessTokens,
+      bufferTokens(entries()) - error.excessTokens,
       ollamaConfig.behavior.historyLowWatermarkTokens
     );
     console.warn(`⚠️  ${error.message} Trimming history and retrying.`);
     trimHistory(channelId, target);
+    if (snapshot !== undefined) trimEntries(snapshot, target);
 
-    return await run(getFormattedHistory(channelId));
+    return await run(formatHistory(entries()));
   }
 }
 
@@ -145,7 +161,7 @@ function setLastReplyTime(channelId: string): void {
 }
 
 /**
- * Ask the model whether to chime in. Must run inside enqueueOllama().
+ * Ask the model whether to chime in. Must run inside the Ollama queue.
  */
 async function evaluateReply(channelId: string, channelName: string): Promise<boolean> {
   if (!ollamaConfig.enabled) throw new Error('Ollama is not enabled.');
@@ -209,31 +225,32 @@ export async function ollamaMessageCreateHandler(
   // 4. Random gate — skip most messages to avoid being annoying
   if (!direct_mention && Math.random() > ollamaConfig.behavior.evaluationChance) return;
 
-  // 5. Queue the work. Only one Ollama request runs at a time (see enqueueOllama).
-  //    A mention always gets a reply, however long it waits. A free-text
-  //    evaluation is dropped if it can't start within a minute — by then the
-  //    conversation has moved on. Scoring and generation run as one queued task
-  //    so the reply isn't stuck behind other evaluations and reuses the KV cache.
+  // 5. Run the work. Only one Ollama request runs at a time (see enqueueOllama).
+  //    A mention is queued and always gets a reply, however long it waits. A
+  //    free-text evaluation only runs if Ollama is idle, otherwise it's skipped:
+  //    it's optional, and by the time a queue drained the conversation would
+  //    have moved on. Scoring and generation run as one task so nothing gets in
+  //    between them and the reply reuses the KV cache.
   const channelName = 'name' in message.channel ? message.channel.name : channelId;
   const { channel } = message;
+
+  // A mention is answered with the history as of the mention, so the tagged
+  // message stays the last one even if more arrive while it waits in the queue.
+  const mentionHistory = direct_mention ? snapshotHistory(channelId) : undefined;
 
   let reply: string | undefined;
   try {
     reply = direct_mention
       ? // Typing shows while queued too: a reply is guaranteed.
         await withTyping(channel, async () =>
-          enqueueOllama(async () => withFittedHistory(channelId, generateReply))
+          enqueueOllama(async () => withFittedHistory(channelId, generateReply, mentionHistory))
         )
-      : await enqueueOllama(async () => {
+      : await runOllamaIfIdle(async () => {
           if (!(await evaluateReply(channelId, channelName))) return undefined;
 
           return await withTyping(channel, async () => withFittedHistory(channelId, generateReply));
-        }, EVALUATION_MAX_QUEUE_WAIT_MS);
+        });
   } catch (error) {
-    if (error instanceof OllamaQueueExpiredError) {
-      console.log(`🗑️  #${channelName} evaluation: ${error.message}`);
-      return;
-    }
     logError(error, 'Reply generation failed:');
     return;
   }

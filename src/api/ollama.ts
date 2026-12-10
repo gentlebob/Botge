@@ -48,22 +48,9 @@ export class PromptTooLongError extends Error {
   }
 }
 
-/**
- * Thrown by enqueueOllama() when a task waited in the queue longer than its
- * maxWaitMs. The task itself never ran.
- */
-export class OllamaQueueExpiredError extends Error {
-  public readonly waitedMs: number;
-
-  public constructor(waitedMs: number) {
-    super(`Dropped after waiting ${Math.round(waitedMs / 1000)}s in the Ollama queue.`);
-    this.name = 'OllamaQueueExpiredError';
-    this.waitedMs = waitedMs;
-  }
-}
-
 // Settles when the last queued task has finished; never rejects.
 let queueTail: Promise<unknown> = Promise.resolve();
+// Queued tasks, including the one running.
 let queuedTasks = 0;
 
 /**
@@ -73,22 +60,14 @@ let queuedTasks = 0;
  * then generate); they run back to back, nothing else interleaves, and they
  * share the KV cached history prefix.
  *
- * All calls to scoreReplyOpportunity() / generateReply() must go through here.
- *
- * @param maxWaitMs - If the task can't start within this long of being queued,
- *   skip it and reject with OllamaQueueExpiredError. Omit to always run it.
+ * All calls to scoreReplyOpportunity() / generateReply() must go through here
+ * or runOllamaIfIdle().
  */
-export async function enqueueOllama<T>(task: () => Promise<T>, maxWaitMs?: number): Promise<T> {
-  const queuedAt = Date.now();
+export async function enqueueOllama<T>(task: () => Promise<T>): Promise<T> {
   if (queuedTasks > 0) console.log(`⏳ Ollama busy, queued behind ${queuedTasks} task(s)`);
   queuedTasks++;
 
-  const result = queueTail.then(async () => {
-    const waitedMs = Date.now() - queuedAt;
-    if (maxWaitMs !== undefined && waitedMs > maxWaitMs) throw new OllamaQueueExpiredError(waitedMs);
-
-    return await task();
-  });
+  const result = queueTail.then(task);
   queueTail = result
     .catch(() => undefined)
     .finally(() => {
@@ -96,6 +75,18 @@ export async function enqueueOllama<T>(task: () => Promise<T>, maxWaitMs?: numbe
     });
 
   return await result;
+}
+
+/**
+ * Run `task` right away if Ollama is idle (nothing running or queued),
+ * otherwise skip it and return undefined. For optional work that is only worth
+ * doing now. While it runs it occupies the queue like any other task, so
+ * enqueueOllama() callers wait for it.
+ */
+export async function runOllamaIfIdle<T>(task: () => Promise<T>): Promise<T | undefined> {
+  if (queuedTasks > 0) return undefined;
+
+  return await enqueueOllama(task);
 }
 
 /**

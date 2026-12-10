@@ -24,6 +24,8 @@ import { settingsHandler } from '../../handlers/command-handlers/settings.ts';
 import { emotesHandler } from '../../handlers/command-handlers/emote.ts';
 
 import { messageCreateHandler } from '../../handlers/message-create-handlers/message-create-handler.ts';
+import { repostDetectionMessageUpdateHandler } from '../../handlers/message-update-handlers/repost-detection-message-update-handler.ts';
+import { repostDetectionMessageDeleteHandler } from '../../handlers/message-delete-handlers/repost-detection-message-delete-handler.ts';
 
 import { SLASH_COMMAND_NAMES } from '../discord/commands.ts';
 import { GENERAL_CHANNEL_ID_CUTEDOG, type Guild } from '../discord/guild.ts';
@@ -116,6 +118,8 @@ export class Bot {
   public registerListeners(joinVoiceChannels: boolean): void {
     this.#registerClientReadyListener(joinVoiceChannels);
     this.#registerMessageCreateListener();
+    this.#registerMessageUpdateListener();
+    this.#registerMessageDeleteListeners();
     this.#registerInteractionCreateListener();
   }
 
@@ -181,9 +185,29 @@ export class Bot {
         this.#apiManager.cachedUrl,
         message,
         guild,
-        this.#users,
-        this.#databaseManager.mediaDatabase
+        this.#users
       );
+    });
+  }
+
+  #registerMessageUpdateListener(): void {
+    this.#client.on(Events.MessageUpdate, (_oldMessage, newMessage): void => {
+      if (newMessage.guildId === null) return;
+
+      try {
+        repostDetectionMessageUpdateHandler(newMessage);
+      } catch (error) {
+        logError(error, 'Error at messageUpdate');
+      }
+    });
+  }
+
+  #registerMessageDeleteListeners(): void {
+    this.#client.on(Events.MessageDelete, (message): void => {
+      repostDetectionMessageDeleteHandler([message.id]);
+    });
+    this.#client.on(Events.MessageBulkDelete, (messages): void => {
+      repostDetectionMessageDeleteHandler(messages.keys());
     });
   }
 
