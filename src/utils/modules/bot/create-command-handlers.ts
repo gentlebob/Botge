@@ -64,7 +64,7 @@ export function createCommandHandlers(
         scheduledJobs
       )
     ],
-    [SLASH_COMMAND_NAMES.chatGpt, chatgptHandler(apiManager.openai)],
+    [SLASH_COMMAND_NAMES.chatGpt, chatgptHandler(apiManager.openai.chatgpt)],
     [
       SLASH_COMMAND_NAMES.pingMe,
       pingMeHandler(

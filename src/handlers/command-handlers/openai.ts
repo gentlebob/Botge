@@ -8,17 +8,11 @@ import {
 } from '../../utils/public/get-option-value.ts';
 import { logError } from '../../utils/public/log-error.ts';
 import { createLlmResponse } from '../../api/llm.ts';
+import { llmConfig, withEmojiInstruction } from '../../api/config/llm-config.ts';
 import type { ReadonlyOpenAI, OpenAIResponseInput } from '../../types.ts';
 import type { Guild } from '../../modules/discord/guild.ts';
 
 const MAX_DISCORD_MESSAGE_LENGTH = 2000 as const;
-
-const DISCORD_EMOJIS_JOINED = ((): string | undefined => {
-  const { DISCORD_EMOJIS } = process.env;
-  if (DISCORD_EMOJIS === undefined) return undefined;
-
-  return DISCORD_EMOJIS.split(',').join(' or ');
-})();
 
 export function chatgptHandler(openai: ReadonlyOpenAI | undefined) {
   return async (
@@ -30,6 +24,7 @@ export function chatgptHandler(openai: ReadonlyOpenAI | undefined) {
       return;
     }
 
+    const config = llmConfig.chatgpt;
     const defer = interaction.deferReply();
     try {
       const prompt = getOptionValueWithoutUndefined<string>(interaction, 'prompt');
@@ -37,11 +32,10 @@ export function chatgptHandler(openai: ReadonlyOpenAI | undefined) {
       const instructions = ((): string => {
         const instruction = getOptionValue<string>(interaction, 'instruction');
 
-        let instructions_ = instruction === 'No instruction.' ? '' : 'Be concise.';
-        if (DISCORD_EMOJIS_JOINED !== undefined)
-          instructions_ += ` You use ${DISCORD_EMOJIS_JOINED} frequently at the end of your sentences.`;
-
-        return instructions_.trim();
+        return withEmojiInstruction(
+          config,
+          instruction === 'No instruction.' ? '' : config.instructions
+        );
       })();
 
       if (image !== undefined) {
@@ -67,7 +61,10 @@ export function chatgptHandler(openai: ReadonlyOpenAI | undefined) {
           image !== undefined ?
             [
               { role: 'user', content: prompt },
-              { role: 'user', content: [{ type: 'input_image', image_url: image, detail: 'auto' }] }
+              {
+                role: 'user',
+                content: [{ type: 'input_image', image_url: image, detail: config.imageDetail }]
+              }
             ]
           : undefined;
 
@@ -76,6 +73,7 @@ export function chatgptHandler(openai: ReadonlyOpenAI | undefined) {
 
       const messageContent = await createLlmResponse(
         openai,
+        config,
         input,
         instructions,
         interaction.user.id,

@@ -5,7 +5,7 @@ import type { TwitchClipsMeilisearch } from '../../api/twitch-clips-meilisearch.
 import type { TwitchApi } from '../../api/twitch-api.ts';
 import type { CachedUrl } from '../../api/cached-url.ts';
 
-import type { ReadonlyDeepLClient, ReadonlyOpenAI } from '../../types.ts';
+import type { ReadonlyDeepLClient, LlmClients } from '../../types.ts';
 
 export class ApiManager {
   readonly #twitchClipsMeilisearch: Readonly<TwitchClipsMeilisearch> | undefined;
@@ -13,7 +13,7 @@ export class ApiManager {
   readonly #twitchApi: Readonly<TwitchApi> | undefined;
   readonly #cachedUrl: Readonly<CachedUrl>;
   readonly #deepLClient: ReadonlyDeepLClient | undefined;
-  readonly #openai: ReadonlyOpenAI | undefined;
+  readonly #openai: LlmClients;
 
   public constructor(
     twitchClipsMeiliSearch: Readonly<TwitchClipsMeilisearch> | undefined,
@@ -21,7 +21,7 @@ export class ApiManager {
     twitchApi: Readonly<TwitchApi> | undefined,
     cachedUrl: Readonly<CachedUrl>,
     deepLClient: ReadonlyDeepLClient | undefined,
-    openai: ReadonlyOpenAI | undefined
+    openai: LlmClients
   ) {
     this.#twitchClipsMeilisearch = twitchClipsMeiliSearch;
     /// this.#redditApi = redditApi;
@@ -48,7 +48,7 @@ export class ApiManager {
   public get deepLClient(): ReadonlyDeepLClient | undefined {
     return this.#deepLClient;
   }
-  public get openai(): ReadonlyOpenAI | undefined {
+  public get openai(): LlmClients {
     return this.#openai;
   }
 }

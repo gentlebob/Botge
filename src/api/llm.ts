@@ -2,8 +2,7 @@
 
 import { createHash } from 'node:crypto';
 
-import { llmConfig } from './config/llm-config.ts';
-import type { ReadonlyOpenAI, OpenAIResponseInput } from '../types.ts';
+import type { ReadonlyOpenAI, OpenAIResponseInput, LlmCommandConfig } from '../types.ts';
 
 /**
  * Stable per-channel session ID, hashed so raw Discord IDs are not sent to the provider.
@@ -18,20 +17,21 @@ function sessionId(channelId: string): string {
  */
 export async function createLlmResponse(
   openai: ReadonlyOpenAI,
+  config: LlmCommandConfig,
   input: OpenAIResponseInput,
   instructions: string,
   userId: string,
   channelId: string
 ): Promise<string> {
-  const { sessionHeader } = llmConfig;
+  const { sessionHeader } = config;
 
   const response = await openai.responses.create(
     {
-      ...llmConfig.options,
-      model: llmConfig.model,
+      ...config.options,
+      model: config.model,
       input: input,
       instructions: instructions !== '' ? instructions : null,
-      ...(llmConfig.sendSafetyIdentifier ? { safety_identifier: userId } : {})
+      ...(config.sendSafetyIdentifier ? { safety_identifier: userId } : {})
     },
     sessionHeader !== null ? { headers: { [sessionHeader]: sessionId(channelId) } } : undefined
   );

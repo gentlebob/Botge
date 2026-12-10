@@ -21,19 +21,13 @@ import type {
 
 import { logError } from '../../utils/public/log-error.ts';
 import { createLlmResponse } from '../../api/llm.ts';
+import { llmConfig, withEmojiInstruction } from '../../api/config/llm-config.ts';
 
 import { CONTEXT_MENU_COMMAND_NAMES } from '../../modules/discord/commands.ts';
 import type { DatabaseManager } from '../../modules/bot/database-manager.ts';
 import type { ApiManager } from '../../modules/bot/api-manager.ts';
 
 const MAX_DISCORD_MESSAGE_LENGTH = 2000 as const;
-
-const DISCORD_EMOJIS_JOINED = ((): string | undefined => {
-  const { DISCORD_EMOJIS } = process.env;
-  if (DISCORD_EMOJIS === undefined) return undefined;
-
-  return DISCORD_EMOJIS.split(',').join(' or ');
-})();
 
 const ADD_QUOTE_MODAL_BASE_CUSTOM_ID = 'addQuoteModal' as const;
 const ADD_QUOTE_MODAL_NAME_TEXT_INPUT_CUSTOM_ID = 'addQuoteModalNameTextInput' as const;
@@ -59,7 +53,7 @@ export function messageContextMenuCommandHandler(
 
     try {
       if (interaction.commandName === CONTEXT_MENU_COMMAND_NAMES.chatGptExplain) {
-        const { openai } = apiManager;
+        const openai = apiManager.openai.explain;
 
         if (openai === undefined) {
           await defer;
@@ -68,19 +62,13 @@ export function messageContextMenuCommandHandler(
         }
 
         const { content } = interaction.targetMessage;
-        const instructions = ((): string => {
-          let instruction = 'Be concise.';
-
-          if (DISCORD_EMOJIS_JOINED !== undefined)
-            instruction += ` You use ${DISCORD_EMOJIS_JOINED} frequently at the end of your sentences.`;
-
-          return instruction;
-        })();
+        const { explain } = llmConfig;
+        const instructions = withEmojiInstruction(explain, explain.instructions);
 
         const input = ((): OpenAIResponseInput => {
           const inputText = ((): string => {
             const content_ = content !== '' ? `"${content}"` : '';
-            return `Explain ${content_}`;
+            return explain.prompt.replaceAll('{content}', () => content_);
           })();
 
           const inputImages = ((): OpenAIResponseInput | undefined => {
@@ -96,7 +84,7 @@ export function messageContextMenuCommandHandler(
             const images: OpenAIResponseInputImage[] = imageUrls.map((imageUrl) => ({
               type: 'input_image',
               image_url: imageUrl,
-              detail: 'low'
+              detail: explain.imageDetail
             }));
 
             return images.length > 0 ?
@@ -112,6 +100,7 @@ export function messageContextMenuCommandHandler(
 
         const messageContent = await createLlmResponse(
           openai,
+          explain,
           input,
           instructions,
           interaction.user.id,

@@ -38,12 +38,33 @@
   "ollama": { "enabled": false },
 
   "llm": {
-    "baseUrl": "https://opencode.ai/inference/go/openai/v1",
-    "model": "grok-4.7",
-    "options": { "max_output_tokens": 400 },
-    "headers": { "User-Agent": "botge/1.0" },
-    "sessionHeader": "x-opencode-session",
-    "sendSafetyIdentifier": false
+    "chatgpt": {
+      "apiKeyEnv": "OPENAI_API_KEY",
+      "baseUrl": "https://opencode.ai/inference/go/openai/v1",
+      "model": "grok-4.7",
+      "options": { "max_output_tokens": 400 },
+      "headers": { "User-Agent": "botge/1.0" },
+      "sessionHeader": "x-opencode-session",
+      "sendSafetyIdentifier": false,
+      "emojis": [],
+      "emojiInstruction": "You use {emojis} frequently at the end of your sentences.",
+      "instructions": "Be concise.",
+      "imageDetail": "auto"
+    },
+    "explain": {
+      "apiKeyEnv": "OPENAI_API_KEY",
+      "baseUrl": "https://opencode.ai/inference/go/openai/v1",
+      "model": "grok-4.7",
+      "options": { "max_output_tokens": 400 },
+      "headers": { "User-Agent": "botge/1.0" },
+      "sessionHeader": "x-opencode-session",
+      "sendSafetyIdentifier": false,
+      "emojis": [],
+      "emojiInstruction": "You use {emojis} frequently at the end of your sentences.",
+      "instructions": "Be concise.",
+      "prompt": "Explain {content}",
+      "imageDetail": "low"
+    }
   },
 
   "repostDetection": {

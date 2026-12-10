@@ -56,7 +56,13 @@ import { User } from './modules/discord/user.ts';
 
 import { updateCommands } from './utils/modules/discord/update-commands.ts';
 
-import type { BotgeConfig, ReadonlyOpenAI, ReadonlyDeepLClient } from './types.ts';
+import type {
+  BotgeConfig,
+  ReadonlyOpenAI,
+  ReadonlyDeepLClient,
+  LlmClients,
+  LlmCommandConfig
+} from './types.ts';
 
 import { DATABASE_DIR, TMP_DIR } from './directory-paths.ts';
 
@@ -110,8 +116,11 @@ const ensureDirs = (async (): Promise<void> => {
  * Gets the environmental variables and constructs each object based on them.
  */
 const bot = await (async (): Promise<Readonly<Bot>> => {
+  const llmApiKeys = {
+    chatgpt: process.env[llmConfig.chatgpt.apiKeyEnv],
+    explain: process.env[llmConfig.explain.apiKeyEnv]
+  };
   const {
-    OPENAI_API_KEY,
     DEEPL_API_KEY,
     TWITCH_CLIENT_ID,
     TWITCH_SECRET,
@@ -122,7 +131,8 @@ const bot = await (async (): Promise<Readonly<Bot>> => {
     LOCAL_CACHE_BASE
   } = process.env;
 
-  delete process.env['OPENAI_API_KEY'];
+  Reflect.deleteProperty(process.env, llmConfig.chatgpt.apiKeyEnv);
+  Reflect.deleteProperty(process.env, llmConfig.explain.apiKeyEnv);
   delete process.env['DEEPL_API_KEY'];
   delete process.env['TWITCH_CLIENT_ID'];
   delete process.env['TWITCH_SECRET'];
@@ -167,14 +177,17 @@ const bot = await (async (): Promise<Readonly<Bot>> => {
 
   const deepLClient: ReadonlyDeepLClient | undefined =
     DEEPL_API_KEY !== undefined ? new DeepLClient(DEEPL_API_KEY) : undefined;
-  const openai: ReadonlyOpenAI | undefined =
-    OPENAI_API_KEY !== undefined ?
-      new OpenAI({
-        apiKey: OPENAI_API_KEY,
-        baseURL: llmConfig.baseUrl,
-        defaultHeaders: llmConfig.headers
-      })
+  const newLlmClient = (
+    apiKey: string | undefined,
+    config: Pick<LlmCommandConfig, 'baseUrl' | 'headers'>
+  ): ReadonlyOpenAI | undefined =>
+    apiKey !== undefined ?
+      new OpenAI({ apiKey, baseURL: config.baseUrl, defaultHeaders: config.headers })
     : undefined;
+  const openai: LlmClients = {
+    chatgpt: newLlmClient(llmApiKeys.chatgpt, llmConfig.chatgpt),
+    explain: newLlmClient(llmApiKeys.explain, llmConfig.explain)
+  };
 
   const apiManager: Readonly<ApiManager> = new ApiManager(
     twitchClipsMeiliSearch,

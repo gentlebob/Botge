@@ -310,63 +310,124 @@
       "type": "object",
       "additionalProperties": false,
 
-      "description": "OpenAI-compatible Responses API used by /chatgpt and \"ChatGPT Explain\". The API key comes from OPENAI_API_KEY. Omitted fields use the defaults.",
+      "description": "OpenAI-compatible Responses API settings for /chatgpt and \"ChatGPT Explain\", configured separately per command. Omitted fields use the defaults.",
 
-      "properties": {
-        "baseUrl": {
-          "type": "string",
-          "default": "https://opencode.ai/inference/go/openai/v1",
-
-          "description": "Base URL of the OpenAI-compatible API, e.g. https://api.openai.com/v1 for OpenAI."
-        },
-
-        "model": {
-          "type": "string",
-          "default": "grok-4.7",
-
-          "description": "Model ID. Use a model that accepts image input for image prompts."
-        },
-
-        "options": {
+      "$defs": {
+        "command": {
           "type": "object",
-          "additionalProperties": true,
-          "default": { "max_output_tokens": 400 },
-
-          "description": "Extra Responses API parameters sent with every request, merged over the defaults. model, input, instructions and stream are set by the bot.",
 
           "properties": {
-            "max_output_tokens": { "type": "integer", "minimum": 1 },
-            "temperature": { "type": "number", "minimum": 0, "maximum": 2 },
-            "top_p": { "type": "number", "minimum": 0, "maximum": 1 },
-            "reasoning": {
+            "apiKeyEnv": {
+              "type": "string",
+              "default": "OPENAI_API_KEY",
+
+              "description": "Name of the environment variable holding the API key. The command is unavailable if it is not set."
+            },
+
+            "baseUrl": {
+              "type": "string",
+              "default": "https://opencode.ai/inference/go/openai/v1",
+
+              "description": "Base URL of the OpenAI-compatible API, e.g. https://api.openai.com/v1 for OpenAI."
+            },
+
+            "model": {
+              "type": "string",
+              "default": "grok-4.7",
+
+              "description": "Model ID. Use a model that accepts image input for image prompts."
+            },
+
+            "options": {
               "type": "object",
+              "additionalProperties": true,
+              "default": { "max_output_tokens": 400 },
+
+              "description": "Extra Responses API parameters sent with every request, merged over the defaults. model, input, instructions and stream are set by the bot.",
+
               "properties": {
-                "effort": { "type": "string" }
+                "max_output_tokens": { "type": "integer", "minimum": 1 },
+                "temperature": { "type": "number", "minimum": 0, "maximum": 2 },
+                "top_p": { "type": "number", "minimum": 0, "maximum": 1 },
+                "reasoning": { "type": "object", "properties": { "effort": { "type": "string" } } }
               }
+            },
+
+            "headers": {
+              "type": "object",
+              "additionalProperties": { "type": "string" },
+              "default": { "User-Agent": "botge/1.0" },
+
+              "description": "Extra HTTP headers sent with every request, merged over the defaults."
+            },
+
+            "sessionHeader": {
+              "type": ["string", "null"],
+              "default": "x-opencode-session",
+
+              "description": "Header carrying a stable per-channel session ID (required by OpenCode Go for routing and prompt caching). Set to null for providers that don't use one."
+            },
+
+            "sendSafetyIdentifier": {
+              "type": "boolean",
+              "default": false,
+
+              "description": "Send the Discord user ID as safety_identifier (OpenAI-specific; other providers may reject it)."
+            },
+
+            "emojis": {
+              "type": "array",
+              "items": { "type": "string" },
+              "default": [],
+
+              "description": "Discord emojis (e.g. \"<:name:id>\") the model is told to use. Empty disables the emoji instruction."
+            },
+
+            "emojiInstruction": {
+              "type": "string",
+              "default": "You use {emojis} frequently at the end of your sentences.",
+
+              "description": "Appended to the instructions when emojis is non-empty. \"{emojis}\" is replaced by the emojis joined with \" or \"."
+            },
+
+            "instructions": {
+              "type": "string",
+              "default": "Be concise.",
+
+              "description": "Instructions sent with each request."
+            },
+
+            "imageDetail": {
+              "enum": ["auto", "low", "high"],
+
+              "description": "Detail level for images sent to the model."
             }
           }
+        }
+      },
+
+      "properties": {
+        "chatgpt": {
+          "$ref": "#/properties/llm/$defs/command",
+          "unevaluatedProperties": false,
+
+          "description": "Settings for /chatgpt. instructions is dropped when the user picks \"No instruction\"; the emoji instruction is still sent. imageDetail defaults to \"auto\"."
         },
 
-        "headers": {
-          "type": "object",
-          "additionalProperties": { "type": "string" },
-          "default": { "User-Agent": "botge/1.0" },
+        "explain": {
+          "$ref": "#/properties/llm/$defs/command",
+          "unevaluatedProperties": false,
 
-          "description": "Extra HTTP headers sent with every request, merged over the defaults."
-        },
+          "description": "Settings for the \"ChatGPT Explain\" context menu command. imageDetail (for the message's embeds and attachments) defaults to \"low\".",
 
-        "sessionHeader": {
-          "type": ["string", "null"],
-          "default": "x-opencode-session",
+          "properties": {
+            "prompt": {
+              "type": "string",
+              "default": "Explain {content}",
 
-          "description": "Header carrying a stable per-channel session ID (required by OpenCode Go for routing and prompt caching). Set to null for providers that don't use one."
-        },
-
-        "sendSafetyIdentifier": {
-          "type": "boolean",
-          "default": false,
-
-          "description": "Send the Discord user ID as safety_identifier (OpenAI-specific; other providers may reject it)."
+              "description": "User prompt. \"{content}\" is replaced by the target message text in double quotes, or by nothing if the message has no text."
+            }
+          }
         }
       }
     },

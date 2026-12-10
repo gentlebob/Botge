@@ -55,7 +55,10 @@ export type BotgeConfig = {
   };
   readonly ollama: { readonly enabled: false } | OllamaConfig;
   readonly repostDetection?: RepostDetectionConfig;
-  readonly llm?: Partial<LlmConfig>;
+  readonly llm?: {
+    readonly chatgpt?: Partial<LlmCommandConfig>;
+    readonly explain?: Partial<LlmExplainConfig>;
+  };
 };
 
 // Extra Responses API parameters (max_output_tokens, temperature, reasoning, ...)
@@ -67,13 +70,31 @@ export type LlmRequestOptions = Readonly<
   >
 >;
 
-export type LlmConfig = {
+export type LlmImageDetail = 'auto' | 'low' | 'high';
+
+// Endpoint, request and prompt settings of one LLM-backed command.
+export type LlmCommandConfig = {
+  readonly apiKeyEnv: string;
   readonly baseUrl: string;
   readonly model: string;
   readonly options: LlmRequestOptions;
   readonly headers: Readonly<Record<string, string>>;
   readonly sessionHeader: string | null;
   readonly sendSafetyIdentifier: boolean;
+  readonly emojis: readonly string[];
+  readonly emojiInstruction: string;
+  readonly instructions: string;
+  readonly imageDetail: LlmImageDetail;
+};
+
+export type LlmExplainConfig = LlmCommandConfig & { readonly prompt: string };
+
+export type LlmConfig = { readonly chatgpt: LlmCommandConfig; readonly explain: LlmExplainConfig };
+
+// One client per command; undefined when that command's API key is not set.
+export type LlmClients = {
+  readonly chatgpt: ReadonlyOpenAI | undefined;
+  readonly explain: ReadonlyOpenAI | undefined;
 };
 
 export type RepostDetectionConfig = { readonly enabled: false } | RepostDetectionEnabledConfig;
