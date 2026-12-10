@@ -4,8 +4,11 @@ export type RepostSiteConfig = { readonly name: string; readonly patterns: reado
 
 export type CompiledRepostSite = { readonly name: string; readonly patterns: readonly RegExp[] };
 
-// A message counts only if it is a single URL, optionally wrapped in <> to suppress the embed.
-const LINK_ONLY_REGEX = /^<?(https?:\/\/\S+?)>?$/i;
+// Every URL in a message. Stops at whitespace and at <> (Discord's embed suppression).
+const URL_REGEX = /https?:\/\/[^\s<>]+/gi;
+// Punctuation and markdown that can follow a URL in text (sentence end, closing
+// parenthesis, ** bold, || spoiler, ...) but is not part of it.
+const TRAILING_NON_URL_REGEX = /[.,:;!?'")\]}*_~|]+$/;
 
 /**
  * Compile the configured site patterns. Every pattern must capture the part
@@ -25,19 +28,7 @@ export function compileRepostSites(
   }));
 }
 
-/**
- * Normalize a link-only message to a key that is the same for every URL form
- * of the same content (e.g. youtu.be/ID and youtube.com/watch?v=ID both give
- * "youtube:ID"). Returns undefined if the message is not just a single link or
- * the link is not from a configured site.
- */
-export function getLinkKey(
-  content: string,
-  sites: readonly CompiledRepostSite[]
-): string | undefined {
-  const url = LINK_ONLY_REGEX.exec(content.trim())?.[1];
-  if (url === undefined) return undefined;
-
+function getUrlKey(url: string, sites: readonly CompiledRepostSite[]): string | undefined {
   for (const site of sites) {
     for (const pattern of site.patterns) {
       const id = pattern.exec(url)?.groups?.['id'];
@@ -46,4 +37,25 @@ export function getLinkKey(
   }
 
   return undefined;
+}
+
+/**
+ * The key of the one configured-site link in a message, normalized so every
+ * URL form of the same content gives the same key (e.g. youtu.be/ID and
+ * youtube.com/watch?v=ID both give "youtube:ID"). Other text and links to
+ * unconfigured sites are ignored. Returns undefined if the message has no
+ * configured-site link, or links to more than one distinct one.
+ */
+export function getLinkKey(
+  content: string,
+  sites: readonly CompiledRepostSite[]
+): string | undefined {
+  const keys = new Set<string>();
+  for (const [url] of content.matchAll(URL_REGEX)) {
+    const key = getUrlKey(url.replace(TRAILING_NON_URL_REGEX, ''), sites);
+    if (key !== undefined) keys.add(key);
+  }
+
+  // The same link pasted twice still counts as one.
+  return keys.size === 1 ? [...keys][0] : undefined;
 }

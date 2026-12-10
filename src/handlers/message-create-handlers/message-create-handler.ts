@@ -4,6 +4,7 @@ import type { OmitPartialGroupDMChannel, Message } from 'discord.js';
 
 import { ollamaConfig } from '../../api/config/ollama-config.ts';
 import type { CachedUrl } from '../../api/cached-url.ts';
+import type { RepostDatabase } from '../../database/repost-database.ts';
 import { EMOTE_COMMAND_IDENTIFIER, emotesHandler } from '../command-handlers/emote.ts';
 import { logError } from '../../utils/public/log-error.ts';
 import type { Guild } from '../../modules/discord/guild.ts';
@@ -17,17 +18,21 @@ export function messageCreateHandler(clientUserId: string | null) {
     cachedUrl: Readonly<CachedUrl>,
     message: OmitPartialGroupDMChannel<Message>,
     guild: Readonly<Guild>,
-    users: readonly Readonly<User>[]
+    users: readonly Readonly<User>[],
+    repostDatabase: Readonly<RepostDatabase>
   ): Promise<void> => {
     try {
       const { content } = message;
-      if (content[EMOTE_COMMAND_IDENTIFIER.length] === ' ') return;
 
-      if (content.startsWith(EMOTE_COMMAND_IDENTIFIER))
+      // "+emote" is an emote command; "+ text" is not.
+      if (
+        content.startsWith(EMOTE_COMMAND_IDENTIFIER)
+        && content[EMOTE_COMMAND_IDENTIFIER.length] !== ' '
+      )
         await emotesHandler(cachedUrl)(guild, users, false, undefined, message);
 
       // A repost gets the repost reply only, not an AI reply as well.
-      const reposted = await repostDetectionMessageCreateHandler(message).catch(
+      const reposted = await repostDetectionMessageCreateHandler(message, repostDatabase).catch(
         (error: unknown) => {
           logError(error, 'Error at repostDetectionMessageCreateHandler');
           return false;

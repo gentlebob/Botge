@@ -4,6 +4,7 @@ import type { BroadcasterNameAndPersonalEmoteSetsDatabase } from '../../database
 import type { PermittedRoleIdsDatabase } from '../../database/permitted-role-ids-database.ts';
 import type { AddedEmotesDatabase } from '../../database/added-emotes-database.ts';
 import type { QuotesDatabase } from '../../database/quotes-database.ts';
+import type { RepostDatabase } from '../../database/repost-database.ts';
 import type { PingsDatabase } from '../../database/pings-database.ts';
 import type { UsersDatabase } from '../../database/users-database.ts';
 
@@ -12,6 +13,7 @@ export class DatabaseManager {
   readonly #permittedRoleIdsDatabase: Readonly<PermittedRoleIdsDatabase>;
   readonly #addedEmotesDatabase: Readonly<AddedEmotesDatabase>;
   readonly #quoteDatabase: Readonly<QuotesDatabase>;
+  readonly #repostDatabase: Readonly<RepostDatabase>;
   readonly #pingsDatabase: Readonly<PingsDatabase>;
   readonly #usersDatabase: Readonly<UsersDatabase>;
 
@@ -20,6 +22,7 @@ export class DatabaseManager {
     permittedRoleIdsDatabase: Readonly<PermittedRoleIdsDatabase>,
     addedEmotesDatabase: Readonly<AddedEmotesDatabase>,
     quoteDatabase: Readonly<QuotesDatabase>,
+    repostDatabase: Readonly<RepostDatabase>,
     pingsDatabase: Readonly<PingsDatabase>,
     usersDatabase: Readonly<UsersDatabase>
   ) {
@@ -27,6 +30,7 @@ export class DatabaseManager {
     this.#permittedRoleIdsDatabase = permittedRoleIdsDatabase;
     this.#addedEmotesDatabase = addedEmotesDatabase;
     this.#quoteDatabase = quoteDatabase;
+    this.#repostDatabase = repostDatabase;
     this.#pingsDatabase = pingsDatabase;
     this.#usersDatabase = usersDatabase;
   }
@@ -43,6 +47,9 @@ export class DatabaseManager {
   public get quoteDatabase(): Readonly<QuotesDatabase> {
     return this.#quoteDatabase;
   }
+  public get repostDatabase(): Readonly<RepostDatabase> {
+    return this.#repostDatabase;
+  }
   public get pingsDatabase(): Readonly<PingsDatabase> {
     return this.#pingsDatabase;
   }
@@ -55,6 +62,7 @@ export class DatabaseManager {
     this.#permittedRoleIdsDatabase.close();
     this.#addedEmotesDatabase.close();
     this.#quoteDatabase.close();
+    this.#repostDatabase.close();
     this.#pingsDatabase.close();
     this.#usersDatabase.close();
   }

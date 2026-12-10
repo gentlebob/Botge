@@ -229,6 +229,13 @@ export type Ping = {
   readonly userIdRemoved: boolean | null;
 };
 
+export type RepostEntry = {
+  readonly messageId: string;
+  readonly url: string;
+  readonly authorName: string;
+  readonly postedAt: number;
+};
+
 export type Quote = {
   readonly content: string;
   readonly name: string;

@@ -2,28 +2,31 @@
 
 import type { OmitPartialGroupDMChannel, Message } from 'discord.js';
 
+import type { RepostDatabase } from '../../database/repost-database.ts';
 import {
-  repostTracker,
   getScopeKey,
   toRepostEntry,
+  findLiveOriginal,
   formatRepostReply
 } from '../../modules/repost-detection/repost-detection.ts';
 
 /**
- * Track link-only messages and call out links already posted within the
+ * Track messages with exactly one configured-site link and call out links already posted within the
  * window, linking to the earliest post.
  *
  * @returns Whether a repost reply was sent.
  */
 export async function repostDetectionMessageCreateHandler(
-  message: OmitPartialGroupDMChannel<Message>
+  message: OmitPartialGroupDMChannel<Message>,
+  repostDatabase: Readonly<RepostDatabase>
 ): Promise<boolean> {
   const scopeKey = getScopeKey(message, message.content);
   if (scopeKey === undefined) return false;
 
-  const original = repostTracker.findOriginal(scopeKey, Date.now());
-  repostTracker.track(scopeKey, toRepostEntry(message));
-  if (original === undefined || original.messageId === message.id) return false;
+  // Tracked before the lookup, so it is recorded even if checking the original fails.
+  repostDatabase.track(scopeKey, toRepostEntry(message));
+  const original = await findLiveOriginal(repostDatabase, scopeKey, message);
+  if (original === undefined) return false;
 
   await message.reply({
     content: formatRepostReply(original),

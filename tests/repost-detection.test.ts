@@ -1,12 +1,14 @@
 /** @format */
 
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 import { describe, expect, test } from 'vitest';
 
 import { compileRepostSites, getLinkKey } from 'src/modules/repost-detection/link-key.ts';
-import { RepostTracker, type RepostEntry } from 'src/modules/repost-detection/repost-tracker.ts';
-import type { BotgeConfig } from 'src/types.ts';
+import { RepostDatabase } from 'src/database/repost-database.ts';
+import type { BotgeConfig, RepostEntry } from 'src/types.ts';
 
 const exampleConfig = JSON.parse(readFileSync('botge.example.config.json', 'utf8')) as BotgeConfig;
 const { repostDetection } = exampleConfig;
@@ -93,7 +95,21 @@ describe('getLinkKey', () => {
   test.each([
     `look at this https://youtu.be/${videoId}`,
     `https://youtu.be/${videoId} lol`,
-    `https://youtu.be/${videoId} https://youtu.be/${videoId}`,
+    `lmao https://youtu.be/${videoId}.`,
+    `(https://youtu.be/${videoId})`,
+    `[this](https://youtu.be/${videoId}) is great`,
+    `||https://youtu.be/${videoId}||`,
+    `**https://youtu.be/${videoId}**, no?`,
+    `see <https://youtu.be/${videoId}> and https://example.com/other`,
+    `https://youtu.be/${videoId} https://www.youtube.com/watch?v=${videoId}&t=1`,
+    `same link twice https://youtu.be/${videoId} https://youtu.be/${videoId}`
+  ])('youtube link in text: %s', (content) => {
+    expect(getLinkKey(content, sites)).toBe(`youtube:${videoId}`);
+  });
+
+  test.each([
+    `https://youtu.be/${videoId} https://youtu.be/aaaaaaaaaaa`,
+    `https://youtu.be/${videoId} and https://x.com/kissmeow6/status/2130150379124068744`,
     'https://example.com/watch?v=dQw4w9WgXcQ',
     'https://www.youtube.com/channel/UCuAXFkgsw1L7xaCfnd5JJOw',
     'https://x.com/kissmeow6',
@@ -117,7 +133,7 @@ describe('getLinkKey', () => {
   });
 });
 
-describe('RepostTracker', () => {
+describe('RepostDatabase', () => {
   const HOUR = 3_600_000;
   const entry = (messageId: string, postedAt: number): RepostEntry => ({
     messageId,
@@ -127,7 +143,7 @@ describe('RepostTracker', () => {
   });
 
   test('finds the earliest post within the window', () => {
-    const tracker = new RepostTracker(24 * HOUR);
+    const tracker = new RepostDatabase(':memory:', 24 * HOUR);
     tracker.track('k', entry('a', 0));
     tracker.track('k', entry('b', HOUR));
 
@@ -135,18 +151,19 @@ describe('RepostTracker', () => {
     expect(tracker.findOriginal('other', 2 * HOUR)).toBeUndefined();
   });
 
-  test('expired posts are dropped', () => {
-    const tracker = new RepostTracker(24 * HOUR);
+  test('expired posts are ignored and pruned', () => {
+    const tracker = new RepostDatabase(':memory:', 24 * HOUR);
     tracker.track('k', entry('a', 0));
     tracker.track('k', entry('b', 10 * HOUR));
 
     expect(tracker.findOriginal('k', 25 * HOUR)?.messageId).toBe('b');
     expect(tracker.findOriginal('k', 35 * HOUR)).toBeUndefined();
+    tracker.prune(35 * HOUR);
     expect(tracker.size).toBe(0);
   });
 
   test('prune drops expired posts everywhere', () => {
-    const tracker = new RepostTracker(24 * HOUR);
+    const tracker = new RepostDatabase(':memory:', 24 * HOUR);
     tracker.track('k1', entry('a', 0));
     tracker.track('k2', entry('b', 20 * HOUR));
     tracker.prune(30 * HOUR);
@@ -156,7 +173,7 @@ describe('RepostTracker', () => {
   });
 
   test('deleted original falls back to the next post', () => {
-    const tracker = new RepostTracker(24 * HOUR);
+    const tracker = new RepostDatabase(':memory:', 24 * HOUR);
     tracker.track('k', entry('a', 0));
     tracker.track('k', entry('b', HOUR));
     tracker.untrack('a');
@@ -167,7 +184,7 @@ describe('RepostTracker', () => {
   });
 
   test('re-tracking a message moves it and keeps time order', () => {
-    const tracker = new RepostTracker(24 * HOUR);
+    const tracker = new RepostDatabase(':memory:', 24 * HOUR);
     tracker.track('k1', entry('a', 0));
     tracker.track('k2', entry('b', 5 * HOUR));
     // 'a' edited to the link in k2; it was posted earlier, so it becomes the original
@@ -176,5 +193,16 @@ describe('RepostTracker', () => {
     expect(tracker.keyOf('a')).toBe('k2');
     expect(tracker.findOriginal('k1', HOUR)).toBeUndefined();
     expect(tracker.findOriginal('k2', 6 * HOUR)?.messageId).toBe('a');
+  });
+
+  test('survives reopening the database file', () => {
+    const path = join(mkdtempSync(join(tmpdir(), 'botge-repost-')), 'repostDetection.sqlite');
+    const before = new RepostDatabase(path, 24 * HOUR);
+    before.track('k', entry('a', 0));
+    before.close();
+
+    const after = new RepostDatabase(path, 24 * HOUR);
+    expect(after.findOriginal('k', HOUR)).toEqual(entry('a', 0));
+    after.close();
   });
 });

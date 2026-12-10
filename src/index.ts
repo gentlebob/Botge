@@ -29,6 +29,7 @@ import { PermittedRoleIdsDatabase } from './database/permitted-role-ids-database
 import { AddedEmotesDatabase } from './database/added-emotes-database.ts';
 import { PingsDatabase } from './database/pings-database.ts';
 import { QuotesDatabase } from './database/quotes-database.ts';
+import { RepostDatabase } from './database/repost-database.ts';
 import { UsersDatabase } from './database/users-database.ts';
 
 // import { newRedditApi } from './utils/constructors/new-reddit-api.ts';
@@ -37,7 +38,7 @@ import { newGuild } from './utils/constructors/new-guild.ts';
 import { registerPings } from './utils/public/register-pings.ts';
 import { logError } from './utils/public/log-error.ts';
 
-import { repostTracker } from './modules/repost-detection/repost-detection.ts';
+import { REPOST_WINDOW_MS } from './modules/repost-detection/repost-detection.ts';
 
 import { TwitchClipsMeilisearch } from './api/twitch-clips-meilisearch.ts';
 import { CachedUrl } from './api/cached-url.ts';
@@ -77,7 +78,8 @@ const DATABASE_PATHS = {
   permitRoleIds: `${DATABASE_DIR}/permitRoleIds.sqlite`,
   broadcasterNameAndPersonalEmoteSets: `${DATABASE_DIR}/broadcasterNameAndPersonalEmoteSets.sqlite`,
   users: `${DATABASE_DIR}/users.sqlite`,
-  quote: `${DATABASE_DIR}/quote.sqlite`
+  quote: `${DATABASE_DIR}/quote.sqlite`,
+  repostDetection: `${DATABASE_DIR}/repostDetection.sqlite`
 } as const;
 const COMMANDS_PATH = `${DATABASE_DIR}/commands.txt` as const;
 
@@ -138,7 +140,7 @@ const bot = await (async (): Promise<Readonly<Bot>> => {
       GatewayIntentBits.MessageContent
     ],
     // Without this, edits/deletes of messages that fell out of the message
-    // cache emit no events, and the repost tracker would keep stale entries.
+    // cache emit no events, and the repost database would keep stale entries.
     partials: [Partials.Message]
   });
 
@@ -198,12 +200,17 @@ const bot = await (async (): Promise<Readonly<Bot>> => {
   const usersDatabase: Readonly<UsersDatabase> = new UsersDatabase(DATABASE_PATHS.users);
   const pingsDatabase: Readonly<PingsDatabase> = new PingsDatabase(DATABASE_PATHS.pings);
   const quoteDatabase: Readonly<QuotesDatabase> = new QuotesDatabase(DATABASE_PATHS.quote);
+  const repostDatabase: Readonly<RepostDatabase> = new RepostDatabase(
+    DATABASE_PATHS.repostDetection,
+    REPOST_WINDOW_MS
+  );
 
   const databaseManager: Readonly<DatabaseManager> = new DatabaseManager(
     broadcasterNameAndPersonalEmoteSetsDatabase,
     permittedRoleIdsDatabase,
     addedEmotesDatabase,
     quoteDatabase,
+    repostDatabase,
     pingsDatabase,
     usersDatabase
   );
@@ -351,7 +358,7 @@ scheduleJob('6 */6 * * *', async () => {
 });
 
 scheduleJob('30 * * * *', () => {
-  repostTracker.prune(Date.now());
+  bot.dataBaseManager.repostDatabase.prune(Date.now());
 });
 
 scheduleJob('12 */12 * * *', async () => {

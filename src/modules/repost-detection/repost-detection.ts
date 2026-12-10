@@ -1,20 +1,28 @@
 /** @format */
 
-import { escapeMarkdown, type Message, type PartialMessage } from 'discord.js';
+import {
+  escapeMarkdown,
+  DiscordAPIError,
+  RESTJSONErrorCodes,
+  type OmitPartialGroupDMChannel,
+  type Message,
+  type PartialMessage
+} from 'discord.js';
 
+import type { RepostEntry } from '../../types.ts';
 import { repostDetectionConfig } from '../../api/config/repost-detection-config.ts';
+import type { RepostDatabase } from '../../database/repost-database.ts';
 import { getLinkKey } from './link-key.ts';
-import { RepostTracker, type RepostEntry } from './repost-tracker.ts';
 
 const HOUR_MS = 3_600_000 as const;
 
-export const repostTracker: RepostTracker = new RepostTracker(
-  repostDetectionConfig.enabled ? repostDetectionConfig.windowHours * HOUR_MS : 0
-);
+/** How long a posted link counts as recent; 0 when repost detection is off. */
+export const REPOST_WINDOW_MS: number =
+  repostDetectionConfig.enabled ? repostDetectionConfig.windowHours * HOUR_MS : 0;
 
 /**
  * Which channel + link a message is tracked under, or undefined if it isn't a
- * link-only message from a configured site in an active channel. Reposts are
+ * message with exactly one configured-site link in an active channel. Reposts are
  * only detected within the same channel.
  */
 export function getScopeKey(
@@ -37,6 +45,34 @@ export function toRepostEntry(message: Readonly<Message>): RepostEntry {
     authorName: message.member?.displayName ?? message.author.displayName,
     postedAt: message.createdTimestamp
   };
+}
+
+/**
+ * The oldest earlier post of this link in the window whose message still
+ * exists and still holds the same link. The database can be stale: edits and
+ * deletes that happened while the bot was offline never arrive as events. Such
+ * entries are dropped here and the next-oldest post is tried.
+ */
+export async function findLiveOriginal(
+  repostDatabase: Readonly<RepostDatabase>,
+  scopeKey: string,
+  message: Readonly<OmitPartialGroupDMChannel<Message>>
+): Promise<RepostEntry | undefined> {
+  for (;;) {
+    const original = repostDatabase.findOriginal(scopeKey, Date.now());
+    if (original === undefined || original.messageId === message.id) return undefined;
+
+    try {
+      // Served from the message cache when possible, so usually no API call.
+      const originalMessage = await message.channel.messages.fetch(original.messageId);
+      if (getScopeKey(originalMessage, originalMessage.content) === scopeKey) return original;
+    } catch (error) {
+      if (!(error instanceof DiscordAPIError && error.code === RESTJSONErrorCodes.UnknownMessage))
+        throw error;
+    }
+
+    repostDatabase.untrack(original.messageId);
+  }
 }
 
 /**

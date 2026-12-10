@@ -185,7 +185,8 @@ export class Bot {
         this.#apiManager.cachedUrl,
         message,
         guild,
-        this.#users
+        this.#users,
+        this.#databaseManager.repostDatabase
       );
     });
   }
@@ -195,7 +196,7 @@ export class Bot {
       if (newMessage.guildId === null) return;
 
       try {
-        repostDetectionMessageUpdateHandler(newMessage);
+        repostDetectionMessageUpdateHandler(newMessage, this.#databaseManager.repostDatabase);
       } catch (error) {
         logError(error, 'Error at messageUpdate');
       }
@@ -204,10 +205,10 @@ export class Bot {
 
   #registerMessageDeleteListeners(): void {
     this.#client.on(Events.MessageDelete, (message): void => {
-      repostDetectionMessageDeleteHandler([message.id]);
+      repostDetectionMessageDeleteHandler([message.id], this.#databaseManager.repostDatabase);
     });
     this.#client.on(Events.MessageBulkDelete, (messages): void => {
-      repostDetectionMessageDeleteHandler(messages.keys());
+      repostDetectionMessageDeleteHandler(messages.keys(), this.#databaseManager.repostDatabase);
     });
   }
 
