@@ -129,7 +129,7 @@ export class Bot {
       if (user === null) throw new Error('Bot client user is empty.');
 
       user.setStatus('online');
-      user.setPresence({ activities: [{ name: 'github.com/MrewyOrg/Botge', state: 'meow' }] });
+      user.setPresence({ activities: [{ name: 'github.com/gentlebob/Botge', state: 'meow' }] });
 
       try {
         if (joinVoiceChannels) {
