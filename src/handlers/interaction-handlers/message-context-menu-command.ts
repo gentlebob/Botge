@@ -104,6 +104,7 @@ export function messageContextMenuCommandHandler(
           input,
           instructions,
           interaction.user.id,
+          'explain',
           interaction.channelId
         );
         const reply =

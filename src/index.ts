@@ -118,7 +118,8 @@ const ensureDirs = (async (): Promise<void> => {
 const bot = await (async (): Promise<Readonly<Bot>> => {
   const llmApiKeys = {
     chatgpt: process.env[llmConfig.chatgpt.apiKeyEnv],
-    explain: process.env[llmConfig.explain.apiKeyEnv]
+    explain: process.env[llmConfig.explain.apiKeyEnv],
+    chat: llmConfig.chat.enabled ? process.env[llmConfig.chat.apiKeyEnv] : undefined
   };
   const {
     DEEPL_API_KEY,
@@ -133,6 +134,7 @@ const bot = await (async (): Promise<Readonly<Bot>> => {
 
   Reflect.deleteProperty(process.env, llmConfig.chatgpt.apiKeyEnv);
   Reflect.deleteProperty(process.env, llmConfig.explain.apiKeyEnv);
+  if (llmConfig.chat.enabled) Reflect.deleteProperty(process.env, llmConfig.chat.apiKeyEnv);
   delete process.env['DEEPL_API_KEY'];
   delete process.env['TWITCH_CLIENT_ID'];
   delete process.env['TWITCH_SECRET'];
@@ -186,8 +188,11 @@ const bot = await (async (): Promise<Readonly<Bot>> => {
     : undefined;
   const openai: LlmClients = {
     chatgpt: newLlmClient(llmApiKeys.chatgpt, llmConfig.chatgpt),
-    explain: newLlmClient(llmApiKeys.explain, llmConfig.explain)
+    explain: newLlmClient(llmApiKeys.explain, llmConfig.explain),
+    chat: llmConfig.chat.enabled ? newLlmClient(llmApiKeys.chat, llmConfig.chat) : undefined
   };
+  if (llmConfig.chat.enabled && openai.chat === undefined)
+    console.warn(`⚠️  Chat is enabled but ${llmConfig.chat.apiKeyEnv} is not set; chat is off.`);
 
   const apiManager: Readonly<ApiManager> = new ApiManager(
     twitchClipsMeiliSearch,

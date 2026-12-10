@@ -53,11 +53,11 @@ export type BotgeConfig = {
     readonly activeSlashCommands: readonly string[];
     readonly activeContextMenuCommands: readonly string[];
   };
-  readonly ollama: { readonly enabled: false } | OllamaConfig;
   readonly repostDetection?: RepostDetectionConfig;
   readonly llm?: {
     readonly chatgpt?: Partial<LlmCommandConfig>;
     readonly explain?: Partial<LlmExplainConfig>;
+    readonly chat?: LlmChatConfigJson;
   };
 };
 
@@ -72,8 +72,8 @@ export type LlmRequestOptions = Readonly<
 
 export type LlmImageDetail = 'auto' | 'low' | 'high';
 
-// Endpoint, request and prompt settings of one LLM-backed command.
-export type LlmCommandConfig = {
+// Endpoint and request settings shared by every LLM-backed feature.
+export type LlmEndpointConfig = {
   readonly apiKeyEnv: string;
   readonly baseUrl: string;
   readonly model: string;
@@ -81,6 +81,10 @@ export type LlmCommandConfig = {
   readonly headers: Readonly<Record<string, string>>;
   readonly sessionHeader: string | null;
   readonly sendSafetyIdentifier: boolean;
+};
+
+// Endpoint, request and prompt settings of one LLM-backed command.
+export type LlmCommandConfig = LlmEndpointConfig & {
   readonly emojis: readonly string[];
   readonly emojiInstruction: string;
   readonly instructions: string;
@@ -89,12 +93,54 @@ export type LlmCommandConfig = {
 
 export type LlmExplainConfig = LlmCommandConfig & { readonly prompt: string };
 
-export type LlmConfig = { readonly chatgpt: LlmCommandConfig; readonly explain: LlmExplainConfig };
+type LlmChatSettings = {
+  readonly enabled: true;
+  readonly botName: string;
+  readonly behavior: {
+    readonly replyScoreThreshold: number;
+    readonly historyHighWatermarkTokens: number;
+    readonly historyLowWatermarkTokens: number;
+    readonly evaluationChance: number;
+    readonly cooldownSeconds: number;
+  };
+  readonly activeChatChannels: readonly string[];
+};
 
-// One client per command; undefined when that command's API key is not set.
+// Chat replies in active channels, with the prompts ready to send.
+export type LlmChatEnabledConfig = LlmEndpointConfig
+  & LlmChatSettings & {
+    readonly systemPrompts: {
+      readonly scoreReplyOpportunity: string;
+      readonly generateReply: string;
+    };
+  };
+
+// llm.chat as written in botge.config.json: endpoint fields are optional
+// (defaults apply) and prompts are arrays of lines where "{name}" is replaced
+// by botName.
+export type LlmChatConfigJson =
+  | { readonly enabled: false }
+  | (Partial<LlmEndpointConfig>
+      & LlmChatSettings & {
+        readonly systemPrompts: {
+          readonly scoreReplyOpportunity: readonly string[];
+          readonly generateReply: readonly string[];
+        };
+      });
+
+export type LlmChatConfig = { readonly enabled: false } | LlmChatEnabledConfig;
+
+export type LlmConfig = {
+  readonly chatgpt: LlmCommandConfig;
+  readonly explain: LlmExplainConfig;
+  readonly chat: LlmChatConfig;
+};
+
+// One client per feature; undefined when its API key is not set.
 export type LlmClients = {
   readonly chatgpt: ReadonlyOpenAI | undefined;
   readonly explain: ReadonlyOpenAI | undefined;
+  readonly chat: ReadonlyOpenAI | undefined;
 };
 
 export type RepostDetectionConfig = { readonly enabled: false } | RepostDetectionEnabledConfig;
@@ -104,31 +150,6 @@ export type RepostDetectionEnabledConfig = {
   readonly windowHours: number;
   readonly sites: readonly { readonly name: string; readonly patterns: readonly string[] }[];
   readonly replies: readonly string[];
-  readonly activeChatChannels: readonly string[];
-};
-
-export type OllamaConfig = {
-  readonly enabled: true;
-  readonly botName: string;
-  readonly baseUrl: string;
-  readonly model: string;
-  readonly options: {
-    readonly temperature: number;
-    readonly num_ctx: number;
-    readonly top_p: number;
-  };
-  readonly keepAlive?: string | number;
-  readonly systemPrompts: {
-    readonly scoreReplyOpportunity: string;
-    readonly generateReply: string;
-  };
-  readonly behavior: {
-    readonly replyScoreThreshold: number;
-    readonly historyHighWatermarkTokens: number;
-    readonly historyLowWatermarkTokens: number;
-    readonly evaluationChance: number;
-    readonly cooldownSeconds: number;
-  };
   readonly activeChatChannels: readonly string[];
 };
 

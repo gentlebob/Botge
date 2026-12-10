@@ -77,6 +77,7 @@ export function chatgptHandler(openai: ReadonlyOpenAI | undefined) {
         input,
         instructions,
         interaction.user.id,
+        'chatgpt',
         interaction.channelId
       );
       const reply =

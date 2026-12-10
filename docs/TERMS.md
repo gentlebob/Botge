@@ -50,9 +50,9 @@ Scheduled ping data is normally removed after the ping is delivered. The Softwar
 a particular retention period.
 
 Optional features can send User Content, identifiers, or URLs to third-party services, including
-OpenAI, DeepL, Ollama, Twitch, Reddit, and other configured providers. Those services have
-their own terms and privacy policies. Do not submit content to an integration unless you are
-authorized to do so and accept the risks of that processing.
+OpenAI and other AI providers, DeepL, Twitch, Reddit, and other configured providers. Those
+services have their own terms and privacy policies. Do not submit content to an integration unless
+you are authorized to do so and accept the risks of that processing.
 
 Botge does not guarantee that third-party services will be available, accurate, secure, or
 compatible with the Software. AI-generated or translated output may be incomplete, inaccurate, or

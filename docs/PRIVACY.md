@@ -16,7 +16,7 @@ event or command, this can include:
 - command options, modal fields, message content, embeds, attachment URLs, and emoji information;
 - guild permissions and role information needed to authorize settings and emote commands.
 
-Ordinary messages are not saved by the standard command handlers. However, the optional Ollama chat
+Ordinary messages are not saved by the standard command handlers. However, the optional AI chat
 feature processes messages in the configured active channels, including messages that do not cause a
 reply. It keeps their author display name and message content, along with the bot's own replies, in
 a rolling in-memory context buffer that is not persisted to disk.
@@ -38,7 +38,7 @@ relevant command or by the Botge operator. Scheduled pings are normally deleted 
 delivered; a pending ping remains stored until then. Operators should configure and purge their
 databases according to their intended retention period.
 
-Botge writes operational and error output to its process logs. In the Ollama chat feature, logs can
+Botge writes operational and error output to its process logs. In the AI chat feature, logs can
 include prompts, generated replies, and error details. Log retention is controlled by the operator's
 hosting environment.
 
@@ -50,8 +50,8 @@ Botge sends data to third parties only when the corresponding feature or integra
   Discord user ID as OpenAI's `safety_identifier` for abuse detection. See
   [OpenAI's Privacy Policy](https://openai.com/policies/privacy-policy).
 - `/translate` sends the supplied text to DeepL.
-- The optional Ollama service receives chat text described above. It may be a local service or a
-  separately hosted service, depending on configuration.
+- The optional AI chat feature sends the chat text described above to the OpenAI-compatible provider
+  configured in `llm.chat`.
 - Twitch, Reddit, 7TV, BetterTTV, FrankerFaceZ, Steam, Tenor, Discord, and other configured
   providers receive the identifiers, URLs, or requests needed for their respective features. Their
   own privacy policies and retention practices apply.

@@ -149,171 +149,21 @@
       ]
     },
 
-    "ollama": {
+    "llm": {
       "type": "object",
       "additionalProperties": false,
+
+      "description": "OpenAI-compatible Responses API settings for /chatgpt, \"ChatGPT Explain\" and chat replies, configured separately for each. Omitted fields use the defaults.",
 
       "$defs": {
         "promptLines": {
           "type": "array",
           "items": { "type": "string" },
 
-          "description": "Prompt lines, joined with newlines. \"{name}\" is replaced by Botge."
-        }
-      },
-
-      "properties": {
-        "enabled": {
-          "type": "boolean",
-          "default": false,
-
-          "description": "Enable Ollama-powered chat replies."
+          "description": "Prompt lines, joined with newlines. \"{name}\" is replaced by botName."
         },
 
-        "botName": {
-          "type": "string",
-          "default": "Botge",
-
-          "description": "Name the bot uses in chat."
-        },
-
-        "baseUrl": {
-          "type": "string",
-          "default": "http://localhost:11434",
-
-          "description": "Base URL of the Ollama instance."
-        },
-
-        "model": { "type": "string", "default": "gemma4:26b", "description": "Chat model." },
-
-        "options": {
-          "type": "object",
-          "additionalProperties": false,
-
-          "description": "Ollama model options sent with every chat request.",
-
-          "properties": {
-            "temperature": { "type": "number", "default": 0.85 },
-            "num_ctx": { "type": "integer", "default": 65536 },
-            "top_p": { "type": "number", "default": 0.9 }
-          },
-
-          "required": ["temperature", "num_ctx", "top_p"]
-        },
-
-        "keepAlive": {
-          "type": ["string", "integer"],
-          "default": "1h",
-
-          "description": "How long Ollama keeps the chat model (and its KV cache) loaded after a request, e.g. \"1h\" or -1 for forever. Ollama's own default is 5 minutes."
-        },
-
-        "systemPrompts": {
-          "type": "object",
-          "additionalProperties": false,
-
-          "properties": {
-            "scoreReplyOpportunity": {
-              "$ref": "#/properties/ollama/$defs/promptLines",
-              "description": "Instructions for deciding whether to reply. Placed after the chat history so both requests share a cacheable prefix. Must ask for JSON with score, should_reply and reason."
-            },
-
-            "generateReply": {
-              "$ref": "#/properties/ollama/$defs/promptLines",
-              "description": "Instructions for writing the reply. Placed after the chat history so both requests share a cacheable prefix."
-            }
-          },
-
-          "required": ["scoreReplyOpportunity", "generateReply"]
-        },
-
-        "behavior": {
-          "type": "object",
-          "additionalProperties": false,
-
-          "properties": {
-            "replyScoreThreshold": {
-              "type": "number",
-              "default": 2,
-
-              "description": "Minimum score needed to reply."
-            },
-
-            "historyHighWatermarkTokens": {
-              "type": "integer",
-              "default": 49152,
-
-              "description": "Estimated tokens of chat history a channel may grow to before it is trimmed. Must leave room in num_ctx for the instructions and reply."
-            },
-
-            "historyLowWatermarkTokens": {
-              "type": "integer",
-              "default": 24576,
-
-              "description": "Estimated tokens of chat history kept after a trim. Trimming in one large step keeps the prompt prefix stable so Ollama can reuse its KV cache."
-            },
-
-            "evaluationChance": {
-              "type": "number",
-              "minimum": 0,
-              "maximum": 1,
-              "default": 0.8,
-
-              "description": "Chance a non-mention message is evaluated."
-            },
-
-            "cooldownSeconds": {
-              "type": "number",
-              "default": 60,
-
-              "description": "Minimum seconds between replies in a channel."
-            }
-          },
-
-          "required": [
-            "replyScoreThreshold",
-            "historyHighWatermarkTokens",
-            "historyLowWatermarkTokens",
-            "evaluationChance",
-            "cooldownSeconds"
-          ]
-        },
-
-        "activeChatChannels": {
-          "type": "array",
-          "items": { "type": "string" },
-
-          "description": "Channel IDs the bot chats in."
-        }
-      },
-
-      "required": ["enabled"],
-      "allOf": [
-        {
-          "if": { "properties": { "enabled": { "const": true } } },
-          "then": {
-            "required": [
-              "botName",
-              "baseUrl",
-              "model",
-              "options",
-              "systemPrompts",
-              "behavior",
-              "activeChatChannels"
-            ]
-          }
-        }
-      ]
-    },
-
-    "llm": {
-      "type": "object",
-      "additionalProperties": false,
-
-      "description": "OpenAI-compatible Responses API settings for /chatgpt and \"ChatGPT Explain\", configured separately per command. Omitted fields use the defaults.",
-
-      "$defs": {
-        "command": {
+        "endpoint": {
           "type": "object",
 
           "properties": {
@@ -373,8 +223,14 @@
               "default": false,
 
               "description": "Send the Discord user ID as safety_identifier (OpenAI-specific; other providers may reject it)."
-            },
+            }
+          }
+        },
 
+        "command": {
+          "$ref": "#/properties/llm/$defs/endpoint",
+
+          "properties": {
             "emojis": {
               "type": "array",
               "items": { "type": "string" },
@@ -428,6 +284,115 @@
               "description": "User prompt. \"{content}\" is replaced by the target message text in double quotes, or by nothing if the message has no text."
             }
           }
+        },
+
+        "chat": {
+          "$ref": "#/properties/llm/$defs/endpoint",
+          "unevaluatedProperties": false,
+
+          "description": "Chat replies in the active channels. Each request sends the channel's recent history to the provider. options defaults to { \"max_output_tokens\": 1024, \"temperature\": 0.85, \"top_p\": 0.9 }.",
+
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "default": false,
+
+              "description": "Enable AI chat replies."
+            },
+
+            "botName": {
+              "type": "string",
+              "default": "Botge",
+
+              "description": "Name the bot uses in chat."
+            },
+
+            "systemPrompts": {
+              "type": "object",
+              "additionalProperties": false,
+
+              "properties": {
+                "scoreReplyOpportunity": {
+                  "$ref": "#/properties/llm/$defs/promptLines",
+                  "description": "Instructions for deciding whether to reply. Placed after the chat history so both requests share a cacheable prefix. Must ask for JSON with score, should_reply and reason."
+                },
+
+                "generateReply": {
+                  "$ref": "#/properties/llm/$defs/promptLines",
+                  "description": "Instructions for writing the reply. Placed after the chat history so both requests share a cacheable prefix."
+                }
+              },
+
+              "required": ["scoreReplyOpportunity", "generateReply"]
+            },
+
+            "behavior": {
+              "type": "object",
+              "additionalProperties": false,
+
+              "properties": {
+                "replyScoreThreshold": {
+                  "type": "number",
+                  "default": 2,
+
+                  "description": "Minimum score needed to reply."
+                },
+
+                "historyHighWatermarkTokens": {
+                  "type": "integer",
+                  "default": 49152,
+
+                  "description": "Estimated tokens of chat history a channel may grow to before it is trimmed."
+                },
+
+                "historyLowWatermarkTokens": {
+                  "type": "integer",
+                  "default": 24576,
+
+                  "description": "Estimated tokens of chat history kept after a trim. Trimming in one large step keeps the prompt prefix stable so the provider can reuse its prompt cache."
+                },
+
+                "evaluationChance": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1,
+                  "default": 0.8,
+
+                  "description": "Chance a non-mention message is evaluated."
+                },
+
+                "cooldownSeconds": {
+                  "type": "number",
+                  "default": 60,
+
+                  "description": "Minimum seconds between replies in a channel."
+                }
+              },
+
+              "required": [
+                "replyScoreThreshold",
+                "historyHighWatermarkTokens",
+                "historyLowWatermarkTokens",
+                "evaluationChance",
+                "cooldownSeconds"
+              ]
+            },
+
+            "activeChatChannels": {
+              "type": "array",
+              "items": { "type": "string" },
+
+              "description": "Channel IDs the bot chats in."
+            }
+          },
+
+          "required": ["enabled"],
+          "allOf": [
+            {
+              "if": { "properties": { "enabled": { "const": true } } },
+              "then": { "required": ["botName", "systemPrompts", "behavior", "activeChatChannels"] }
+            }
+          ]
         }
       }
     },
@@ -490,5 +455,5 @@
     }
   },
 
-  "required": ["general", "ollama"]
+  "required": ["general"]
 }

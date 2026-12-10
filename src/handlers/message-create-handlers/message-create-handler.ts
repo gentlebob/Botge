@@ -2,18 +2,22 @@
 
 import type { OmitPartialGroupDMChannel, Message } from 'discord.js';
 
-import { ollamaConfig } from '../../api/config/ollama-config.ts';
+import { llmConfig } from '../../api/config/llm-config.ts';
 import type { CachedUrl } from '../../api/cached-url.ts';
 import type { RepostDatabase } from '../../database/repost-database.ts';
 import { EMOTE_COMMAND_IDENTIFIER, emotesHandler } from '../command-handlers/emote.ts';
 import { logError } from '../../utils/public/log-error.ts';
 import type { Guild } from '../../modules/discord/guild.ts';
 import type { User } from '../../modules/discord/user.ts';
+import type { ReadonlyOpenAI } from '../../types.ts';
 
-import { ollamaMessageCreateHandler } from './ollama-message-create-handler.ts';
+import { chatMessageCreateHandler } from './chat-message-create-handler.ts';
 import { repostDetectionMessageCreateHandler } from './repost-detection-message-create-handler.ts';
 
-export function messageCreateHandler(clientUserId: string | null) {
+export function messageCreateHandler(
+  clientUserId: string | null,
+  chatClient: ReadonlyOpenAI | undefined
+) {
   return async (
     cachedUrl: Readonly<CachedUrl>,
     message: OmitPartialGroupDMChannel<Message>,
@@ -40,8 +44,8 @@ export function messageCreateHandler(clientUserId: string | null) {
       );
       if (reposted) return;
 
-      if (clientUserId !== null && ollamaConfig.enabled)
-        await ollamaMessageCreateHandler(message, clientUserId);
+      if (clientUserId !== null && llmConfig.chat.enabled && chatClient !== undefined)
+        await chatMessageCreateHandler(message, clientUserId, chatClient);
     } catch (error) {
       logError(error, 'Error at messageCreateHandler');
     }

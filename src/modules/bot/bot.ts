@@ -181,7 +181,7 @@ export class Bot {
           return newGuildWithoutPersonalEmotes_;
         })());
 
-      void messageCreateHandler(this.#client.user?.id ?? null)(
+      void messageCreateHandler(this.#client.user?.id ?? null, this.#apiManager.openai.chat)(
         this.#apiManager.cachedUrl,
         message,
         guild,

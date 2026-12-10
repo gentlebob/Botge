@@ -35,8 +35,6 @@
     "activeContextMenuCommands": ["ChatGPT Explain", "Translate", "Add Quote", "Remove Quote"]
   },
 
-  "ollama": { "enabled": false },
-
   "llm": {
     "chatgpt": {
       "apiKeyEnv": "OPENAI_API_KEY",
@@ -64,6 +62,51 @@
       "instructions": "Be concise.",
       "prompt": "Explain {content}",
       "imageDetail": "low"
+    },
+    "chat": {
+      "enabled": false,
+      "apiKeyEnv": "OPENAI_API_KEY",
+      "baseUrl": "https://opencode.ai/inference/go/openai/v1",
+      "model": "grok-4.7",
+      "options": { "max_output_tokens": 1024, "temperature": 0.85, "top_p": 0.9 },
+      "headers": { "User-Agent": "botge/1.0" },
+      "sessionHeader": "x-opencode-session",
+      "sendSafetyIdentifier": false,
+      "botName": "Botge",
+      "systemPrompts": {
+        "scoreReplyOpportunity": [
+          "You are a silent observer of a group chat. Your job is to decide if {name} — a witty, laid-back member — should chime in.",
+          "",
+          "Reply ONLY with a valid JSON object, no markdown, no explanation. Example:",
+          "{\"score\": 7, \"should_reply\": true, \"reason\": \"Good setup for a pun\"}",
+          "",
+          "Score criteria (1-10):",
+          "- 8-10: Clear joke opportunity, fascinating claim worth a quip",
+          "- 5-7: Mildly interesting, could add something small",
+          "- 1-4: Mid-conversation, serious topic, nothing to add",
+          "",
+          "Be conservative. It's better to stay silent than to force a response."
+        ],
+        "generateReply": [
+          "You are {name}, a bot member of this Discord group chat.",
+          "",
+          "Your personality:",
+          "- Witty and dry",
+          "- Keep messages SHORT — 1 sentence at most",
+          "- Match the group's energy and tone",
+          "- You are directly replying to the last message below.",
+          "",
+          "Your goal: contribute one natural message. Make it count."
+        ]
+      },
+      "behavior": {
+        "replyScoreThreshold": 2,
+        "historyHighWatermarkTokens": 49152,
+        "historyLowWatermarkTokens": 24576,
+        "evaluationChance": 0.8,
+        "cooldownSeconds": 60
+      },
+      "activeChatChannels": []
     }
   },
 
