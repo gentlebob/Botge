@@ -4,11 +4,13 @@ import type { RepostEntry } from '../types.ts';
 import { BaseDatabase } from './base-database.ts';
 
 const TABLE_NAME = 'repost' as const;
+// Kept forever, unlike the posts in TABLE_NAME.
+const COUNT_TABLE_NAME = 'repostCount' as const;
 
 /**
  * Recent link posts for repost detection, keyed by scope key (channel + link).
  * Posts older than the window are ignored by findOriginal() and deleted by
- * prune().
+ * prune(). Also keeps every user's all-time repost count per guild.
  */
 export class RepostDatabase extends BaseDatabase {
   readonly #windowMs: number;
@@ -26,7 +28,13 @@ export class RepostDatabase extends BaseDatabase {
         postedAt INTEGER NOT NULL
       ) STRICT;
       CREATE INDEX IF NOT EXISTS ${TABLE_NAME}_scopeKey_postedAt ON ${TABLE_NAME} (scopeKey, postedAt);
-      CREATE INDEX IF NOT EXISTS ${TABLE_NAME}_postedAt ON ${TABLE_NAME} (postedAt);`
+      CREATE INDEX IF NOT EXISTS ${TABLE_NAME}_postedAt ON ${TABLE_NAME} (postedAt);
+      CREATE TABLE IF NOT EXISTS ${COUNT_TABLE_NAME} (
+        guildId TEXT NOT NULL,
+        userId TEXT NOT NULL,
+        count INTEGER NOT NULL,
+        PRIMARY KEY (guildId, userId)
+      ) STRICT;`
     );
   }
 
@@ -73,7 +81,19 @@ export class RepostDatabase extends BaseDatabase {
     this.databaseSync.prepare(`DELETE FROM ${TABLE_NAME} WHERE messageId = (?)`).run(messageId);
   }
 
-  /** Delete every post older than the window. */
+  /** Add one to a user's repost count in a guild and return the new count. */
+  public incrementRepostCount(guildId: string, userId: string): number {
+    const row = this.databaseSync
+      .prepare(
+        `INSERT INTO ${COUNT_TABLE_NAME} (guildId, userId, count) VALUES (?, ?, 1)
+         ON CONFLICT (guildId, userId) DO UPDATE SET count = count + 1
+         RETURNING count`
+      )
+      .get(guildId, userId) as { readonly count: number };
+    return row.count;
+  }
+
+  /** Delete every post older than the window. Repost counts are kept. */
   public prune(now: number): void {
     this.databaseSync
       .prepare(`DELETE FROM ${TABLE_NAME} WHERE postedAt < (?)`)

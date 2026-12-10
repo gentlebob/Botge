@@ -26,10 +26,12 @@ export async function repostDetectionMessageCreateHandler(
   // Tracked before the lookup, so it is recorded even if checking the original fails.
   repostDatabase.track(scopeKey, toRepostEntry(message));
   const original = await findLiveOriginal(repostDatabase, scopeKey, message);
-  if (original === undefined) return false;
+  if (original === undefined || message.guildId === null) return false;
 
+  const repostCount = repostDatabase.incrementRepostCount(message.guildId, message.author.id);
   await message.reply({
-    content: formatRepostReply(original),
+    // The mention shows the reposter's tag; allowedMentions keeps it from pinging.
+    content: formatRepostReply(original, message.author.id, repostCount),
     allowedMentions: { parse: [], repliedUser: false }
   });
   return true;

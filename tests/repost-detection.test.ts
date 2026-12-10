@@ -205,4 +205,19 @@ describe('RepostDatabase', () => {
     expect(after.findOriginal('k', HOUR)).toEqual(entry('a', 0));
     after.close();
   });
+
+  test('repost counts are per guild and user, and are never pruned', () => {
+    const path = join(mkdtempSync(join(tmpdir(), 'botge-repost-')), 'repostDetection.sqlite');
+    const before = new RepostDatabase(path, 24 * HOUR);
+    expect(before.incrementRepostCount('g1', 'u1')).toBe(1);
+    expect(before.incrementRepostCount('g1', 'u1')).toBe(2);
+    expect(before.incrementRepostCount('g1', 'u2')).toBe(1);
+    expect(before.incrementRepostCount('g2', 'u1')).toBe(1);
+    before.prune(1000 * HOUR);
+    before.close();
+
+    const after = new RepostDatabase(path, 24 * HOUR);
+    expect(after.incrementRepostCount('g1', 'u1')).toBe(3);
+    after.close();
+  });
 });

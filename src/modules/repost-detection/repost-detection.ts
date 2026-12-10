@@ -76,17 +76,24 @@ export async function findLiveOriginal(
 }
 
 /**
- * A random configured reply. Placeholders: \{link\} (the original message),
- * \{author\} (its author's display name), \{time\} (relative timestamp).
+ * A random configured reply, followed by the reposter's all-time repost count.
+ * Placeholders: \{link\} (the original message), \{author\} (its author's
+ * display name), \{time\} (relative timestamp).
  */
-export function formatRepostReply(original: Readonly<RepostEntry>): string {
+export function formatRepostReply(
+  original: Readonly<RepostEntry>,
+  reposterId: string,
+  repostCount: number
+): string {
   if (!repostDetectionConfig.enabled) throw new Error('Repost detection is not enabled.');
 
   const { replies } = repostDetectionConfig;
   const template = replies[Math.floor(Math.random() * replies.length)];
 
-  return template
+  const reply = template
     .replaceAll('{link}', original.url)
     .replaceAll('{author}', escapeMarkdown(original.authorName))
     .replaceAll('{time}', `<t:${Math.floor(original.postedAt / 1000)}:R>`);
+
+  return `${reply}\n<@${reposterId}> has reposted ${repostCount} ${repostCount === 1 ? 'time' : 'times'}`;
 }
