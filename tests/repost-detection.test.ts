@@ -28,6 +28,8 @@ describe('getLinkKey', () => {
     `https://youtu.be/${videoId}?si=tracking123`,
     `https://www.youtube.com/shorts/${videoId}`,
     `https://www.youtube.com/shorts/${videoId}?feature=share`,
+    `https://www.youtube.com/live/${videoId}`,
+    `https://youtube.com/live/${videoId}?si=abc`,
     `  https://youtu.be/${videoId}  `,
     `<https://youtu.be/${videoId}>`
   ])('youtube: %s', (content) => {
@@ -84,6 +86,29 @@ describe('getLinkKey', () => {
     'https://pathofexile2.com/community/post/55/'
   ])('pathofexile2: %s', (content) => {
     expect(getLinkKey(content, sites)).toBe('pathofexile2:55');
+  });
+
+  test('youtube live link from a stream', () => {
+    expect(getLinkKey('https://www.youtube.com/live/mAy14T2-10U', sites)).toBe(
+      getLinkKey('https://youtu.be/mAy14T2-10U', sites)
+    );
+  });
+
+  test('youtube IDs are not assumed to be 11 characters', () => {
+    expect(getLinkKey('https://youtu.be/abcdefghijkl', sites)).toBe('youtube:abcdefghijkl');
+  });
+
+  test.each([
+    'https://www.pathofexile.com/forum/view-post/26919785',
+    'https://pathofexile.com/forum/view-post/26919785?foo=bar#p1'
+  ])('pathofexile-post: %s', (content) => {
+    expect(getLinkKey(content, sites)).toBe('pathofexile-post:26919785');
+  });
+
+  test('a pathofexile post and thread with the same number are different links', () => {
+    expect(getLinkKey('https://www.pathofexile.com/forum/view-post/4011278', sites)).not.toBe(
+      getLinkKey('https://www.pathofexile.com/forum/view-thread/4011278', sites)
+    );
   });
 
   test('pathofexile and pathofexile2 are different sites', () => {

@@ -117,9 +117,9 @@
       {
         "name": "youtube",
         "patterns": [
-          "^https?://(?:(?:www|m|music)\\.)?youtube\\.com/watch\\?(?:[^#]*&)?v=(?<id>[\\w-]{11})(?=[/?#&]|$)",
-          "^https?://youtu\\.be/(?<id>[\\w-]{11})(?=[/?#&]|$)",
-          "^https?://(?:(?:www|m)\\.)?youtube\\.com/shorts/(?<id>[\\w-]{11})(?=[/?#&]|$)"
+          "^https?://(?:(?:www|m|music)\\.)?youtube\\.com/watch\\?(?:[^#]*&)?v=(?<id>[\\w-]+)(?=[/?#&]|$)",
+          "^https?://youtu\\.be/(?<id>[\\w-]+)(?=[/?#&]|$)",
+          "^https?://(?:(?:www|m)\\.)?youtube\\.com/(?:shorts|live)/(?<id>[\\w-]+)(?=[/?#&]|$)"
         ]
       },
       {
@@ -140,6 +140,12 @@
         "name": "pathofexile",
         "patterns": [
           "^https?://(?:www\\.)?pathofexile\\.com/forum/view-thread/(?<id>\\d+)(?=[/?#&]|$)"
+        ]
+      },
+      {
+        "name": "pathofexile-post",
+        "patterns": [
+          "^https?://(?:www\\.)?pathofexile\\.com/forum/view-post/(?<id>\\d+)(?=[/?#&]|$)"
         ]
       },
       {
