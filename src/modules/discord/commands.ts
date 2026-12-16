@@ -35,7 +35,8 @@ export const SLASH_COMMAND_NAMES = {
   pingList: 'pinglist',
   quote: 'quote',
   quoteList: 'quotelist',
-  clear: 'clear'
+  clear: 'clear',
+  reposter: 'reposter'
 } as const;
 
 export const CONTEXT_MENU_COMMAND_NAMES = {
@@ -296,6 +297,14 @@ const quoteList: ReadonlySlashCommandOptionsOnlyBuilder = new SlashCommandBuilde
   )
   .setContexts(InteractionContextType.Guild, InteractionContextType.PrivateChannel);
 
+const reposter: ReadonlySlashCommandOptionsOnlyBuilder = new SlashCommandBuilder()
+  .setName(SLASH_COMMAND_NAMES.reposter)
+  .setDescription('Repost counts. Default: the top reposters')
+  .addStringOption((option: ReadonlySlashCommandStringOption) =>
+    option.setName('user').setDescription('A user mention, like @name')
+  )
+  .setContexts(InteractionContextType.Guild);
+
 const clear: ReadonlySlashCommandOptionsOnlyBuilder = new SlashCommandBuilder()
   .setName(SLASH_COMMAND_NAMES.clear)
   .setDescription('Clear messages in this channel.')
@@ -347,7 +356,8 @@ export function getCommands(
       pingList,
       quote,
       quoteList,
-      clear
+      clear,
+      reposter
     ];
 
     return activeSlashCommands_.filter((command) => activeSlashCommandNames.includes(command.name));

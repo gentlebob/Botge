@@ -18,6 +18,7 @@ import { quoteHandler } from '../../../handlers/command-handlers/quote.ts';
 import { steamHandler } from '../../../handlers/command-handlers/steam.ts';
 import { clearHandler } from '../../../handlers/command-handlers/clear.ts';
 import { clipHandler } from '../../../handlers/command-handlers/clip.ts';
+import { reposterHandler } from '../../../handlers/command-handlers/reposter.ts';
 
 import type { MessageBuilderManager } from '../../../modules/bot/message-builder-manager.ts';
 import type { DatabaseManager } from '../../../modules/bot/database-manager.ts';
@@ -77,6 +78,7 @@ export function createCommandHandlers(
     [SLASH_COMMAND_NAMES.quote, quoteHandler(databaseManager.quoteDatabase)],
     [SLASH_COMMAND_NAMES.poe2, steamHandler('2694490')],
     [SLASH_COMMAND_NAMES.clip, clipHandler(messageBuilderManager.twitchClipMessageBuilders)],
-    [SLASH_COMMAND_NAMES.clear, clearHandler(client)]
+    [SLASH_COMMAND_NAMES.clear, clearHandler(client)],
+    [SLASH_COMMAND_NAMES.reposter, reposterHandler(databaseManager.repostDatabase)]
   ]);
 }

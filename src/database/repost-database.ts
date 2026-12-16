@@ -1,6 +1,6 @@
 /** @format */
 
-import type { RepostEntry } from '../types.ts';
+import type { RepostEntry, ReposterCount } from '../types.ts';
 import { BaseDatabase } from './base-database.ts';
 
 const TABLE_NAME = 'repost' as const;
@@ -91,6 +91,25 @@ export class RepostDatabase extends BaseDatabase {
       )
       .get(guildId, userId) as { readonly count: number };
     return row.count;
+  }
+
+  /** A user's all-time repost count in a guild; 0 if they never reposted. */
+  public getRepostCount(guildId: string, userId: string): number {
+    const row = this.databaseSync
+      .prepare(`SELECT count FROM ${COUNT_TABLE_NAME} WHERE guildId = (?) AND userId = (?)`)
+      .get(guildId, userId) as { readonly count: number } | undefined;
+    return row?.count ?? 0;
+  }
+
+  /** The guild's users with the most reposts, highest first. */
+  public getTopReposters(guildId: string, limit: number): readonly ReposterCount[] {
+    const rows = this.databaseSync
+      .prepare(
+        `SELECT userId, count FROM ${COUNT_TABLE_NAME} WHERE guildId = (?)
+         ORDER BY count DESC, userId LIMIT (?)`
+      )
+      .all(guildId, limit) as unknown as readonly ReposterCount[];
+    return rows.map((row) => ({ userId: row.userId, count: row.count }));
   }
 
   /** Delete every post older than the window. Repost counts are kept. */

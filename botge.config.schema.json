@@ -94,7 +94,8 @@
               "pinglist",
               "quote",
               "quotelist",
-              "clear"
+              "clear",
+              "reposter"
             ]
           },
 
@@ -115,7 +116,8 @@
             "pinglist",
             "quote",
             "quotelist",
-            "clear"
+            "clear",
+            "reposter"
           ],
 
           "description": "Slash commands to activate."

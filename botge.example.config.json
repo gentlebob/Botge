@@ -29,7 +29,8 @@
       "pinglist",
       "quote",
       "quotelist",
-      "clear"
+      "clear",
+      "reposter"
     ],
 
     "activeContextMenuCommands": ["ChatGPT Explain", "Translate", "Add Quote", "Remove Quote"]

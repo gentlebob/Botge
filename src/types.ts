@@ -278,6 +278,8 @@ export type RepostEntry = {
   readonly postedAt: number;
 };
 
+export type ReposterCount = { readonly userId: string; readonly count: number };
+
 export type Quote = {
   readonly content: string;
   readonly name: string;
