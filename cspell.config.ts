@@ -38,6 +38,8 @@ const cSpellSettings: Readonly<CSpellSettings> = defineConfig({
     'unforgeable',
     'gpt',
     'relock',
+    'captioner',
+    'gifv',
 
     // Names
     'Botge',

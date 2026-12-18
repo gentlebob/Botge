@@ -18,6 +18,7 @@ import {
   type CommandHandler
 } from '../../utils/modules/bot/create-command-handlers.ts';
 import { newGuild } from '../../utils/constructors/new-guild.ts';
+import { newChatService } from '../../utils/constructors/new-chat-service.ts';
 import { logError } from '../../utils/public/log-error.ts';
 
 import { settingsHandler } from '../../handlers/command-handlers/settings.ts';
@@ -34,6 +35,7 @@ import type { User } from '../discord/user.ts';
 import { MessageBuilderManager } from './message-builder-manager.ts';
 import type { DatabaseManager } from './database-manager.ts';
 import type { ApiManager } from './api-manager.ts';
+import type { ChatService } from '../chat/chat-service.ts';
 
 /**
  * The central class.
@@ -50,6 +52,7 @@ export class Bot {
   readonly #messageBuilderManager: Readonly<MessageBuilderManager> = new MessageBuilderManager();
   readonly #databaseManager: Readonly<DatabaseManager>;
   readonly #apiManager: Readonly<ApiManager>;
+  readonly #chat: Readonly<ChatService> | undefined;
 
   readonly #guilds: Readonly<Guild>[];
   readonly #users: Readonly<User>[];
@@ -65,6 +68,7 @@ export class Bot {
 
     this.#apiManager = apiManager;
     this.#databaseManager = databaseManager;
+    this.#chat = newChatService(databaseManager.chatDatabase, apiManager.openai.chat);
 
     this.#commandHandlers = createCommandHandlers(
       this.#scheduledJobs,
@@ -181,7 +185,7 @@ export class Bot {
           return newGuildWithoutPersonalEmotes_;
         })());
 
-      void messageCreateHandler(this.#client.user?.id ?? null, this.#apiManager.openai.chat)(
+      void messageCreateHandler(this.#apiManager.openai.chat, this.#chat)(
         this.#apiManager.cachedUrl,
         message,
         guild,
@@ -197,6 +201,8 @@ export class Bot {
 
       try {
         repostDetectionMessageUpdateHandler(newMessage, this.#databaseManager.repostDatabase);
+        // Link embeds arrive as an update shortly after the message.
+        this.#chat?.refresh(newMessage);
       } catch (error) {
         logError(error, 'Error at messageUpdate');
       }

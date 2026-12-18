@@ -41,6 +41,19 @@ const DEFAULT_CHAT_ENDPOINT_CONFIG: LlmEndpointConfig = {
   options: { max_output_tokens: 1024, temperature: 0.85, top_p: 0.9 }
 };
 
+const DEFAULT_LINK_PREVIEW_WAIT_SECONDS = 3;
+
+const DEFAULT_IMAGE_CAPTIONS = {
+  imageDetail: 'low',
+  prompt: [
+    'Describe this image for a group chat member who cannot see it, in one or two sentences.',
+    'Transcribe any visible text exactly. If it is a known meme format, name it.',
+    'Answer with the description only.'
+  ],
+  waitSeconds: 15,
+  maxPerMessage: 4
+} as const;
+
 type BotgeConfigJson = {
   readonly llm?: {
     readonly chatgpt?: Partial<LlmCommandConfig>;
@@ -66,11 +79,24 @@ function loadChatConfig(chat: LlmChatConfigJson | undefined): LlmChatConfig {
   const prompt = (lines: readonly string[]): string =>
     lines.join('\n').replaceAll('{name}', () => chat.botName);
 
+  const endpoint = mergeEndpointConfig(DEFAULT_CHAT_ENDPOINT_CONFIG, chat);
+  const captions = chat.imageCaptions;
+
   return {
-    ...mergeEndpointConfig(DEFAULT_CHAT_ENDPOINT_CONFIG, chat),
+    ...endpoint,
     enabled: true,
     botName: chat.botName,
-    behavior: chat.behavior,
+    behavior: { linkPreviewWaitSeconds: DEFAULT_LINK_PREVIEW_WAIT_SECONDS, ...chat.behavior },
+    // Off unless configured: the model has to accept images, and each new image costs a request.
+    imageCaptions: {
+      enabled: captions?.enabled ?? false,
+      model: captions?.model ?? endpoint.model,
+      imageDetail: captions?.imageDetail ?? DEFAULT_IMAGE_CAPTIONS.imageDetail,
+      prompt: (captions?.prompt ?? DEFAULT_IMAGE_CAPTIONS.prompt).join('\n'),
+      waitSeconds: captions?.waitSeconds ?? DEFAULT_IMAGE_CAPTIONS.waitSeconds,
+      maxPerMessage: captions?.maxPerMessage ?? DEFAULT_IMAGE_CAPTIONS.maxPerMessage
+    },
+    replyOptions: chat.replyOptions ?? {},
     activeChatChannels: chat.activeChatChannels,
     systemPrompts: {
       scoreReplyOpportunity: prompt(chat.systemPrompts.scoreReplyOpportunity),

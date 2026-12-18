@@ -96,6 +96,7 @@
           "- Keep messages SHORT — 1 sentence at most",
           "- Match the group's energy and tone",
           "- You are directly replying to the last message below.",
+          "- Don't address the user you are directly replying to by name, just respond naturally.",
           "",
           "Your goal: contribute one natural message. Make it count."
         ]
@@ -105,7 +106,20 @@
         "historyHighWatermarkTokens": 49152,
         "historyLowWatermarkTokens": 24576,
         "evaluationChance": 0.8,
-        "cooldownSeconds": 60
+        "cooldownSeconds": 60,
+        "linkPreviewWaitSeconds": 3
+      },
+      "replyOptions": { "reasoning": { "effort": "high" }, "max_output_tokens": 8192 },
+      "imageCaptions": {
+        "enabled": true,
+        "imageDetail": "low",
+        "prompt": [
+          "Describe this image for a group chat member who cannot see it, in one or two sentences.",
+          "Transcribe any visible text exactly. If it is a known meme format, name it.",
+          "Answer with the description only."
+        ],
+        "waitSeconds": 15,
+        "maxPerMessage": 4
       },
       "activeChatChannels": []
     }

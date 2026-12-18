@@ -9,14 +9,15 @@ import { EMOTE_COMMAND_IDENTIFIER, emotesHandler } from '../command-handlers/emo
 import { logError } from '../../utils/public/log-error.ts';
 import type { Guild } from '../../modules/discord/guild.ts';
 import type { User } from '../../modules/discord/user.ts';
+import type { ChatService } from '../../modules/chat/chat-service.ts';
 import type { ReadonlyOpenAI } from '../../types.ts';
 
 import { chatMessageCreateHandler } from './chat-message-create-handler.ts';
 import { repostDetectionMessageCreateHandler } from './repost-detection-message-create-handler.ts';
 
 export function messageCreateHandler(
-  clientUserId: string | null,
-  chatClient: ReadonlyOpenAI | undefined
+  chatClient: ReadonlyOpenAI | undefined,
+  chat: Readonly<ChatService> | undefined
 ) {
   return async (
     cachedUrl: Readonly<CachedUrl>,
@@ -44,8 +45,8 @@ export function messageCreateHandler(
       );
       if (reposted) return;
 
-      if (clientUserId !== null && llmConfig.chat.enabled && chatClient !== undefined)
-        await chatMessageCreateHandler(message, clientUserId, chatClient);
+      if (llmConfig.chat.enabled && chatClient !== undefined && chat !== undefined)
+        await chatMessageCreateHandler(message, chat, chatClient);
     } catch (error) {
       logError(error, 'Error at messageCreateHandler');
     }

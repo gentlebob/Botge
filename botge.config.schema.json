@@ -368,6 +368,14 @@
                   "default": 60,
 
                   "description": "Minimum seconds between replies in a channel."
+                },
+
+                "linkPreviewWaitSeconds": {
+                  "type": "number",
+                  "minimum": 0,
+                  "default": 3,
+
+                  "description": "How long a message with links waits for Discord to embed them before it is added to the history. Embeds that arrive later still update the stored message."
                 }
               },
 
@@ -385,6 +393,70 @@
               "items": { "type": "string" },
 
               "description": "Channel IDs the bot chats in."
+            },
+
+            "replyOptions": {
+              "type": "object",
+              "additionalProperties": true,
+
+              "description": "Responses API parameters merged over options when generating the reply, but not when scoring whether to reply, e.g. { \"reasoning\": { \"effort\": \"high\" }, \"max_output_tokens\": 8192 }. Reasoning tokens count toward max_output_tokens.",
+
+              "properties": {
+                "max_output_tokens": { "type": "integer", "minimum": 1 },
+                "temperature": { "type": "number", "minimum": 0, "maximum": 2 },
+                "top_p": { "type": "number", "minimum": 0, "maximum": 1 },
+                "reasoning": { "type": "object", "properties": { "effort": { "type": "string" } } }
+              }
+            },
+
+            "imageCaptions": {
+              "type": "object",
+              "additionalProperties": false,
+
+              "description": "Describe images posted in chat with a vision model, so the chat model can follow them. Captions are cached on disk by image URL (Discord attachments without their expiring signature).",
+
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "default": false,
+
+                  "description": "Caption images. The model must accept image input."
+                },
+
+                "model": {
+                  "type": "string",
+
+                  "description": "Model used for captions, on the chat endpoint. Defaults to the chat model."
+                },
+
+                "imageDetail": {
+                  "enum": ["auto", "low", "high"],
+                  "default": "low",
+
+                  "description": "Image detail level sent to the provider."
+                },
+
+                "prompt": {
+                  "$ref": "#/properties/llm/$defs/promptLines",
+                  "description": "Instructions sent with each image."
+                },
+
+                "waitSeconds": {
+                  "type": "number",
+                  "minimum": 0,
+                  "default": 15,
+
+                  "description": "How long a message waits for its captions before it is added to the history. Later captions still update the stored message."
+                },
+
+                "maxPerMessage": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "default": 4,
+
+                  "description": "Most images captioned per message."
+                }
+              }
             }
           },
 

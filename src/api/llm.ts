@@ -6,7 +6,7 @@ import type { ReadonlyOpenAI, OpenAIResponseInput, LlmEndpointConfig } from '../
 
 // LLM-backed features. Each gets its own provider session per channel, since
 // their prompts share no prefix and can't reuse each other's prompt cache.
-export type LlmFeature = 'chatgpt' | 'explain' | 'chat';
+export type LlmFeature = 'chatgpt' | 'explain' | 'chat' | 'caption';
 
 /**
  * Stable per-feature, per-channel session ID, hashed so raw Discord IDs are not sent to the

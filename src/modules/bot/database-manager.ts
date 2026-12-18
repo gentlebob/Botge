@@ -7,6 +7,7 @@ import type { QuotesDatabase } from '../../database/quotes-database.ts';
 import type { RepostDatabase } from '../../database/repost-database.ts';
 import type { PingsDatabase } from '../../database/pings-database.ts';
 import type { UsersDatabase } from '../../database/users-database.ts';
+import type { ChatDatabase } from '../../database/chat-database.ts';
 
 export class DatabaseManager {
   readonly #broadcasterNameAndPersonalEmoteSetsDatabase: Readonly<BroadcasterNameAndPersonalEmoteSetsDatabase>;
@@ -16,6 +17,7 @@ export class DatabaseManager {
   readonly #repostDatabase: Readonly<RepostDatabase>;
   readonly #pingsDatabase: Readonly<PingsDatabase>;
   readonly #usersDatabase: Readonly<UsersDatabase>;
+  readonly #chatDatabase: Readonly<ChatDatabase> | undefined;
 
   public constructor(
     broadcasterNameAndPersonalEmoteSetsDatabase: Readonly<BroadcasterNameAndPersonalEmoteSetsDatabase>,
@@ -24,7 +26,8 @@ export class DatabaseManager {
     quoteDatabase: Readonly<QuotesDatabase>,
     repostDatabase: Readonly<RepostDatabase>,
     pingsDatabase: Readonly<PingsDatabase>,
-    usersDatabase: Readonly<UsersDatabase>
+    usersDatabase: Readonly<UsersDatabase>,
+    chatDatabase: Readonly<ChatDatabase> | undefined
   ) {
     this.#broadcasterNameAndPersonalEmoteSetsDatabase = broadcasterNameAndPersonalEmoteSetsDatabase;
     this.#permittedRoleIdsDatabase = permittedRoleIdsDatabase;
@@ -33,6 +36,7 @@ export class DatabaseManager {
     this.#repostDatabase = repostDatabase;
     this.#pingsDatabase = pingsDatabase;
     this.#usersDatabase = usersDatabase;
+    this.#chatDatabase = chatDatabase;
   }
 
   public get broadcasterNameAndPersonalEmoteSetsDatabase(): Readonly<BroadcasterNameAndPersonalEmoteSetsDatabase> {
@@ -56,6 +60,10 @@ export class DatabaseManager {
   public get usersDatabase(): Readonly<UsersDatabase> {
     return this.#usersDatabase;
   }
+  // Undefined when chat is disabled.
+  public get chatDatabase(): Readonly<ChatDatabase> | undefined {
+    return this.#chatDatabase;
+  }
 
   public closeDatabases(): void {
     this.#broadcasterNameAndPersonalEmoteSetsDatabase.close();
@@ -65,5 +73,6 @@ export class DatabaseManager {
     this.#repostDatabase.close();
     this.#pingsDatabase.close();
     this.#usersDatabase.close();
+    this.#chatDatabase?.close();
   }
 }

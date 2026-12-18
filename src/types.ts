@@ -93,22 +93,39 @@ export type LlmCommandConfig = LlmEndpointConfig & {
 
 export type LlmExplainConfig = LlmCommandConfig & { readonly prompt: string };
 
+type LlmChatBehavior = {
+  readonly replyScoreThreshold: number;
+  readonly historyHighWatermarkTokens: number;
+  readonly historyLowWatermarkTokens: number;
+  readonly evaluationChance: number;
+  readonly cooldownSeconds: number;
+  readonly linkPreviewWaitSeconds: number;
+};
+
+// Describing the images posted in chat, so the chat model can follow them.
+export type LlmChatImageCaptions = {
+  readonly enabled: boolean;
+  // Must accept image input. Defaults to the chat model.
+  readonly model: string;
+  readonly imageDetail: LlmImageDetail;
+  readonly prompt: string;
+  readonly waitSeconds: number;
+  readonly maxPerMessage: number;
+};
+
 type LlmChatSettings = {
   readonly enabled: true;
   readonly botName: string;
-  readonly behavior: {
-    readonly replyScoreThreshold: number;
-    readonly historyHighWatermarkTokens: number;
-    readonly historyLowWatermarkTokens: number;
-    readonly evaluationChance: number;
-    readonly cooldownSeconds: number;
-  };
   readonly activeChatChannels: readonly string[];
 };
 
 // Chat replies in active channels, with the prompts ready to send.
 export type LlmChatEnabledConfig = LlmEndpointConfig
   & LlmChatSettings & {
+    readonly behavior: LlmChatBehavior;
+    readonly imageCaptions: LlmChatImageCaptions;
+    // Merged over options when generating the reply (not when scoring).
+    readonly replyOptions: LlmRequestOptions;
     readonly systemPrompts: {
       readonly scoreReplyOpportunity: string;
       readonly generateReply: string;
@@ -122,6 +139,12 @@ export type LlmChatConfigJson =
   | { readonly enabled: false }
   | (Partial<LlmEndpointConfig>
       & LlmChatSettings & {
+        readonly behavior: Omit<LlmChatBehavior, 'linkPreviewWaitSeconds'>
+          & Partial<Pick<LlmChatBehavior, 'linkPreviewWaitSeconds'>>;
+        readonly imageCaptions?: Partial<Omit<LlmChatImageCaptions, 'prompt'>> & {
+          readonly prompt?: readonly string[];
+        };
+        readonly replyOptions?: LlmRequestOptions;
         readonly systemPrompts: {
           readonly scoreReplyOpportunity: readonly string[];
           readonly generateReply: readonly string[];

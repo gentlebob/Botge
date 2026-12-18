@@ -5,106 +5,21 @@ import type { OmitPartialGroupDMChannel, Message } from 'discord.js';
 import {
   scoreReplyOpportunity,
   generateReply,
-  estimateTokensRaw,
-  calibrateTokens,
   chatConfig,
+  type ChatPrompt,
   type ChatRequestContext
 } from '../../api/chat.ts';
+import type { ChatService } from '../../modules/chat/chat-service.ts';
 import { logError } from '../../utils/public/log-error.ts';
 import type { ReadonlyOpenAI } from '../../types.ts';
 
-type BufferEntry = {
-  readonly author: string;
-  readonly content: string;
-  readonly timestamp: string;
-  readonly rawTokens: number; // uncalibrated estimate, see calibrateTokens()
-};
-
 type TextChannel = OmitPartialGroupDMChannel<Message>['channel'];
 
-// Map of channelId → array of message objects
-const buffers = new Map<string, BufferEntry[]>();
+// Messages of context needed before chiming in.
+const MIN_HISTORY_SIZE = 3;
+
 const lastReplyTime = new Map<string, number>();
 
-function formatEntry(author: string, content: string): string {
-  return `${author}: ${content}`;
-}
-
-/**
- * Format chat history entries as a readable string for the prompt.
- */
-function formatHistory(entries: readonly BufferEntry[]): string {
-  return entries.map((msg: BufferEntry) => formatEntry(msg.author, msg.content)).join('\n');
-}
-
-function bufferTokens(buffer: readonly BufferEntry[]): number {
-  return calibrateTokens(buffer.reduce((sum: number, msg: BufferEntry) => sum + msg.rawTokens, 0));
-}
-
-/**
- * Drop the oldest entries in place until they total at most targetTokens,
- * always keeping the newest one. Returns how many were dropped.
- */
-function trimEntries(entries: BufferEntry[], targetTokens: number): number {
-  let raw = entries.reduce((sum: number, msg: BufferEntry) => sum + msg.rawTokens, 0);
-  let drop = 0;
-  while (drop < entries.length - 1 && calibrateTokens(raw) > targetTokens) {
-    raw -= entries[drop].rawTokens;
-    drop++;
-  }
-  entries.splice(0, drop);
-
-  return drop;
-}
-
-/**
- * Drop the oldest messages until the history is at most targetTokens.
- * Always keeps the newest message, which is the one being replied to.
- *
- * Trimming in one big cut (rather than a message at a time) keeps the prompt
- * prefix stable afterwards, so the provider can keep reusing its prompt cache.
- */
-function trimHistory(channelId: string, targetTokens: number): void {
-  const buffer = buffers.get(channelId);
-  if (buffer === undefined) return;
-
-  const drop = trimEntries(buffer, targetTokens);
-  if (drop === 0) return;
-
-  console.log(
-    `✂️  Trimmed ${drop} messages from ${channelId} history (~${bufferTokens(buffer)} tokens kept)`
-  );
-}
-
-/**
- * Add a message to a channel's buffer.
- *
- * The buffer only grows until it passes the high watermark, then is cut down to
- * the low watermark in one go. Between cuts the prompt prefix stays identical,
- * so the provider's prompt cache covers everything but the newly appended messages.
- */
-function addMessage(channelId: string, authorName: string, content: string): void {
-  const buffer = buffers.get(channelId) ?? [];
-
-  buffer.push({
-    author: authorName,
-    content,
-    timestamp: new Date().toISOString(),
-    rawTokens: estimateTokensRaw(formatEntry(authorName, content))
-  });
-  buffers.set(channelId, buffer);
-
-  const { historyHighWatermarkTokens, historyLowWatermarkTokens } = chatConfig().behavior;
-  if (bufferTokens(buffer) > historyHighWatermarkTokens)
-    trimHistory(channelId, historyLowWatermarkTokens);
-}
-
-/**
- * How many messages are buffered for a channel.
- */
-function getBufferSize(channelId: string): number {
-  return buffers.get(channelId)?.length ?? 0;
-}
 function isOnCooldown(channelId: string): boolean {
   const last = lastReplyTime.get(channelId) ?? 0;
   return (Date.now() - last) / 1000 < chatConfig().behavior.cooldownSeconds;
@@ -113,21 +28,19 @@ function setLastReplyTime(channelId: string): void {
   lastReplyTime.set(channelId, Date.now());
 }
 
-function getHistory(channelId: string): string {
-  return formatHistory(buffers.get(channelId) ?? []);
-}
-
 /**
  * Ask the model whether to chime in.
  */
-async function evaluateReply(context: ChatRequestContext, channelName: string): Promise<boolean> {
+async function evaluateReply(
+  context: ChatRequestContext,
+  prompt: ChatPrompt,
+  channelName: string
+): Promise<boolean> {
   console.log(`🎲 Evaluating reply in #${channelName}...`);
-  const scoring = await scoreReplyOpportunity(context, getHistory(context.channelId)).catch(
-    (err: unknown) => {
-      console.error('❌ Scoring failed:', err instanceof Error ? err.message : String(err));
-      return null;
-    }
-  );
+  const scoring = await scoreReplyOpportunity(context, prompt).catch((err: unknown) => {
+    console.error('❌ Scoring failed:', err instanceof Error ? err.message : String(err));
+    return null;
+  });
   if (scoring === null) return false;
 
   console.log(`📊 Score: ${scoring.score}/10 | Reply: ${scoring.shouldReply} | ${scoring.reason}`);
@@ -156,24 +69,31 @@ async function withTyping<T>(channel: TextChannel, task: () => Promise<T>): Prom
 
 export async function chatMessageCreateHandler(
   message: OmitPartialGroupDMChannel<Message>,
-  clientUserId: string,
+  chat: Readonly<ChatService>,
   openai: ReadonlyOpenAI
 ): Promise<void> {
   const { activeChatChannels, behavior, botName } = chatConfig();
   if (!activeChatChannels.includes(message.channel.id)) return;
 
-  const channelId = message.channel.id;
-  const authorName = message.author.displayName;
-  const content = message.content.trim();
+  const { channel, channelId } = message;
+  const self = { id: message.client.user.id, name: botName };
+  // A mention, or a reply to one of the bot's messages
+  const directMention = message.mentions.has(self.id, { ignoreEveryone: true, ignoreRoles: true });
 
-  // 1. Add to in-memory rolling buffer (fast, synchronous)
-  addMessage(channelId, authorName, content);
+  // 1. Add to the history, once its link previews and image captions are in.
+  //    That can take a few seconds, so a mention shows typing already.
+  const ingest = async (): Promise<unknown> => chat.ingest(message);
+  try {
+    await (directMention ? withTyping(channel, ingest) : ingest());
+  } catch (error) {
+    logError(error, 'Adding message to chat history failed:');
+    return;
+  }
 
   // 2. Need a few messages of context before chiming in
-  if (getBufferSize(channelId) < 3) return;
+  if (chat.historySize(channelId) < MIN_HISTORY_SIZE) return;
 
   // 3. Check per-channel cooldown / direct mention
-  const directMention = content.includes(`<@${clientUserId}>`);
   if (!directMention && isOnCooldown(channelId)) return;
   setLastReplyTime(channelId);
 
@@ -181,35 +101,35 @@ export async function chatMessageCreateHandler(
   if (!directMention && Math.random() > behavior.evaluationChance) return;
 
   // 5. A mention always gets a reply; anything else is scored first. The
-  //    history is read when each request starts, so a mention is answered
-  //    with the tagged message as the last one.
-  const channelName = 'name' in message.channel ? message.channel.name : channelId;
-  const { channel } = message;
+  //    history is read when each request starts, so it includes messages
+  //    that came in meanwhile.
+  const channelName = 'name' in channel ? channel.name : channelId;
   const context: ChatRequestContext = { openai, userId: message.author.id, channelId };
+  const prompt = (): ChatPrompt => chat.prompt(channelId, message.guild, self);
+  const reply = async (): Promise<string> => withTyping(channel, async () => generateReply(context, prompt()));
 
-  let reply: string | undefined;
+  let replyText: string | undefined;
   try {
-    reply =
-      directMention ?
-        await withTyping(channel, async () => generateReply(context, getHistory(channelId)))
-      : (await evaluateReply(context, channelName)) ?
-        await withTyping(channel, async () => generateReply(context, getHistory(channelId)))
+    replyText =
+      directMention ? await reply()
+      : (await evaluateReply(context, prompt(), channelName)) ? await reply()
       : undefined;
   } catch (error) {
     logError(error, 'Reply generation failed:');
     return;
   }
 
-  if (reply === undefined || reply === '') return;
+  if (replyText === undefined || replyText === '') return;
 
-  // 6. Send the message
+  // 6. Send the message. The model writes names, never pings.
   try {
-    await message.reply(reply);
+    const sent = await message.reply({
+      content: replyText,
+      allowedMentions: { parse: [], repliedUser: true }
+    });
+    console.log(`✅ Sent: "${replyText}"`);
 
-    // Add own reply to the in-memory buffer
-    addMessage(channelId, botName, reply);
-
-    console.log(`✅ Sent: "${reply}"`);
+    await chat.ingest(sent, false);
   } catch (error) {
     logError(error, 'Failed to send');
   }

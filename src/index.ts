@@ -31,6 +31,7 @@ import { PingsDatabase } from './database/pings-database.ts';
 import { QuotesDatabase } from './database/quotes-database.ts';
 import { RepostDatabase } from './database/repost-database.ts';
 import { UsersDatabase } from './database/users-database.ts';
+import { ChatDatabase } from './database/chat-database.ts';
 
 // import { newRedditApi } from './utils/constructors/new-reddit-api.ts';
 import { newTwitchApi } from './utils/constructors/new-twitch-api.ts';
@@ -85,7 +86,8 @@ const DATABASE_PATHS = {
   broadcasterNameAndPersonalEmoteSets: `${DATABASE_DIR}/broadcasterNameAndPersonalEmoteSets.sqlite`,
   users: `${DATABASE_DIR}/users.sqlite`,
   quote: `${DATABASE_DIR}/quote.sqlite`,
-  repostDetection: `${DATABASE_DIR}/repostDetection.sqlite`
+  repostDetection: `${DATABASE_DIR}/repostDetection.sqlite`,
+  chat: `${DATABASE_DIR}/chat.sqlite`
 } as const;
 const COMMANDS_PATH = `${DATABASE_DIR}/commands.txt` as const;
 
@@ -222,6 +224,8 @@ const bot = await (async (): Promise<Readonly<Bot>> => {
     DATABASE_PATHS.repostDetection,
     REPOST_WINDOW_MS
   );
+  const chatDatabase: Readonly<ChatDatabase> | undefined =
+    llmConfig.chat.enabled ? new ChatDatabase(DATABASE_PATHS.chat) : undefined;
 
   const databaseManager: Readonly<DatabaseManager> = new DatabaseManager(
     broadcasterNameAndPersonalEmoteSetsDatabase,
@@ -230,7 +234,8 @@ const bot = await (async (): Promise<Readonly<Bot>> => {
     quoteDatabase,
     repostDatabase,
     pingsDatabase,
-    usersDatabase
+    usersDatabase,
+    chatDatabase
   );
 
   //guilds
