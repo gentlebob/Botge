@@ -10,6 +10,8 @@
  * time, are rendered separately in a participants list after the history.
  */
 
+import type { LinkContent } from '../link-reader/link-reader.ts';
+
 export type ChatUserRef = {
   readonly id: string;
   readonly handle: string;
@@ -51,6 +53,8 @@ export type ChatEntryDraft = {
   readonly mentions: readonly ChatUserRef[];
   readonly images: readonly ChatImage[];
   readonly links: readonly ChatLinkPreview[];
+  // What the linked posts, videos and pages say. Absent when link reading is off.
+  readonly linkContents?: readonly LinkContent[];
   readonly files: readonly ChatFile[];
   readonly postedAt: number;
 };
@@ -85,6 +89,21 @@ function renderPreview(preview: ChatLinkPreview): string {
   return `${INDENT}[link] ${parts.join(' | ')}`;
 }
 
+function renderContent({ kind, lines, media, unavailable }: LinkContent): string[] {
+  return [
+    ...(unavailable === true ? [`[${kind}] (unavailable)`] : lines),
+    ...(media ?? []).flatMap(({ label, caption, before, after }) =>
+      caption === undefined ?
+        []
+      : [
+          `[${label}] ${before === undefined ? '' : `${before} — `}${caption}${after === undefined ? '' : ` | ${after}`}`
+        ]
+    )
+  ].map((line) => `${INDENT}${line}`);
+}
+
+const normalizeUrl = (url: string): string => (URL.canParse(url) ? new URL(url).href : url);
+
 function renderImage(image: ChatImage): string {
   const label = `${image.animated ? 'gif' : 'image'}${image.spoiler ? ', spoiler' : ''}`;
   return `${INDENT}[${label}] ${image.caption ?? '(no description)'}`;
@@ -96,6 +115,7 @@ function renderImage(image: ChatImage): string {
  * ```
  * #42 @alice ↪#41: lol that's my cat
  *     [link] YouTube | Some Channel | "Video title" | description…
+ *     [x post] @alice (Alice): the post text
  *     [image] a cat sitting on a keyboard
  * ```
  *
@@ -112,9 +132,16 @@ export function renderEntry(entry: ChatEntry, firstSeq: number): string {
     `\n${INDENT}`
   );
 
+  const contents = entry.linkContents ?? [];
+  // A preview of a link that was read in full adds nothing.
+  const read = new Set(contents.flatMap((c) => (c.unavailable === true ? [] : [normalizeUrl(c.url)])));
+
   return [
     `#${entry.seq} @${entry.author.handle}${reply}: ${text}`.trimEnd(),
-    ...entry.links.map(renderPreview),
+    ...entry.links
+      .filter((link) => link.url === null || !read.has(normalizeUrl(link.url)))
+      .map(renderPreview),
+    ...contents.flatMap(renderContent),
     ...entry.images.map(renderImage),
     ...entry.files.map((file) => `${INDENT}[${file.kind}] ${file.name}`)
   ].join('\n');

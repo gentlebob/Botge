@@ -121,6 +121,9 @@
         "waitSeconds": 15,
         "maxPerMessage": 4
       },
+      "linkReading": { "enabled": false },
+      "linkMemory": { "enabled": false },
+      "reactions": { "enabled": false },
       "activeChatChannels": []
     }
   },

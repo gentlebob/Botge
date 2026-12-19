@@ -3,12 +3,16 @@
 import { existsSync, readFileSync } from 'node:fs';
 
 import type {
+  Feature,
   LlmConfig,
   LlmCommandConfig,
   LlmEndpointConfig,
   LlmExplainConfig,
   LlmChatConfig,
-  LlmChatConfigJson
+  LlmChatConfigJson,
+  LlmChatLinkMemorySettings,
+  LlmChatLinkReadingSettings,
+  LlmChatReactionsSettings
 } from '../../types.ts';
 
 const DEFAULT_ENDPOINT_CONFIG: LlmEndpointConfig = {
@@ -73,6 +77,14 @@ function mergeEndpointConfig<T extends LlmEndpointConfig>(defaults: T, config: P
   };
 }
 
+// Off unless configured: each of these costs outbound or model requests.
+function feature<T extends object>(
+  defaults: T,
+  json: (Partial<T> & { readonly enabled: boolean }) | undefined
+): Feature<T> {
+  return json?.enabled === true ? { ...defaults, ...json, enabled: true } : { enabled: false };
+}
+
 function loadChatConfig(chat: LlmChatConfigJson | undefined): LlmChatConfig {
   if (chat?.enabled !== true) return { enabled: false };
 
@@ -96,6 +108,18 @@ function loadChatConfig(chat: LlmChatConfigJson | undefined): LlmChatConfig {
       waitSeconds: captions?.waitSeconds ?? DEFAULT_IMAGE_CAPTIONS.waitSeconds,
       maxPerMessage: captions?.maxPerMessage ?? DEFAULT_IMAGE_CAPTIONS.maxPerMessage
     },
+    linkReading: feature<LlmChatLinkReadingSettings>(
+      { sites: ['x', 'youtube', 'reddit', 'instagram', 'web'], timeoutSeconds: 6 },
+      chat.linkReading
+    ),
+    linkMemory: feature<LlmChatLinkMemorySettings>(
+      { saveThreshold: 7, judgeCooldownSeconds: 30, pauseAfterMentions: 5, pauseForMessages: 5 },
+      chat.linkMemory
+    ),
+    reactions: feature<LlmChatReactionsSettings>(
+      { emojis: ['👀', '😂'], customEmojis: [], cooldownSeconds: 120, chance: 0.5 },
+      chat.reactions
+    ),
     replyOptions: chat.replyOptions ?? {},
     activeChatChannels: chat.activeChatChannels,
     systemPrompts: {

@@ -12,6 +12,8 @@ const CAPTION_SESSION = 'images' as const;
 export type ImageToCaption = {
   readonly key: string;
   readonly url: string;
+  // Replaces the configured prompt.
+  readonly prompt?: string;
 };
 
 export type ImageCaptionerConfig = {
@@ -78,7 +80,7 @@ export class ImageCaptioner {
           {
             role: 'user',
             content: [
-              { type: 'input_text', text: prompt },
+              { type: 'input_text', text: image.prompt ?? prompt },
               { type: 'input_image', image_url: image.url, detail: imageDetail }
             ]
           }
