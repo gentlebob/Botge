@@ -514,6 +514,21 @@
                   "exclusiveMinimum": 0,
                   "default": 6,
                   "description": "How long a message waits for its links. Each request gets half, so a slow source falls back to the next."
+                },
+                "maxLinksPerMessage": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "default": 3,
+                  "description": "Most links read per message."
+                },
+                "watchVideos": {
+                  "type": "boolean",
+                  "default": true,
+                  "description": "Turn one video per message into a grid of six frames for the image captioner (downloads up to 30 MB; needs ffmpeg and imageCaptions). Off: only the video's poster is captioned."
+                },
+                "videoPrompt": {
+                  "$ref": "#/properties/llm/$defs/promptLines",
+                  "description": "Caption instructions sent with a video's frame grid."
                 }
               },
               "required": ["enabled"]
@@ -551,6 +566,10 @@
                   "minimum": 0,
                   "default": 5,
                   "description": "How many new messages a paused memory waits before it can come back."
+                },
+                "prompt": {
+                  "$ref": "#/properties/llm/$defs/promptLines",
+                  "description": "How the judge rates a link. The bot adds the post and the JSON answer format (importance, summary, keywords)."
                 }
               },
               "required": ["enabled"]
@@ -591,9 +610,8 @@
                   "description": "Chance a valid suggestion, once past the cooldown, is acted on."
                 },
                 "prompt": {
-                  "type": "array",
-                  "items": { "type": "string" },
-                  "description": "How to pick a reaction, as lines joined by spaces. Say here what each custom emoji means."
+                  "$ref": "#/properties/llm/$defs/promptLines",
+                  "description": "How to pick a reaction, added to the scoring instructions. The bot adds the \"react\" field and the list of allowed emoji. Name the server's emoji to steer it, e.g. \"a cursed or absurd post gets :WTF:\"."
                 }
               },
               "required": ["enabled"]

@@ -127,6 +127,11 @@ export type LlmChatLinkReadingSettings = {
   readonly sites: readonly LinkSite[];
   // How long a message waits for its links; each request gets half, so a slow source falls back.
   readonly timeoutSeconds: number;
+  readonly maxLinksPerMessage: number;
+  // Turn one video per message into a frame grid for the captioner (needs ffmpeg); else only its poster is captioned.
+  readonly watchVideos: boolean;
+  // Caption prompt for a video's frame grid, as lines.
+  readonly videoPrompt: readonly string[];
 };
 
 export type LlmChatLinkMemorySettings = {
@@ -137,6 +142,8 @@ export type LlmChatLinkMemorySettings = {
   // A memory brought up this often in a channel is paused until this many messages came in.
   readonly pauseAfterMentions: number;
   readonly pauseForMessages: number;
+  // How the judge rates a link, as lines; the JSON answer format is added by the bot.
+  readonly prompt: readonly string[];
 };
 
 export type LlmChatTagLeaderboardSettings = {
@@ -153,6 +160,7 @@ export type LlmChatReactionsSettings = {
   readonly cooldownSeconds: number;
   // Chance a valid suggestion is acted on.
   readonly chance: number;
+  // How to pick a reaction, as lines; the "react" field and the allowed list are added by the bot.
   readonly prompt: readonly string[];
 };
 

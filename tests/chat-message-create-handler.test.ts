@@ -101,7 +101,7 @@ async function run({
     linkPreviewWaitMs: 0,
     captionWaitMs: 0,
     maxImagesPerMessage: 4,
-    linkReading: read === undefined ? undefined : { read, waitMs: 1000 },
+    linkReading: read === undefined ? undefined : { read, waitMs: 1000, maxLinks: 3 },
     tagLeaderboard: tagLeaderboard ?? undefined,
     roast
   };

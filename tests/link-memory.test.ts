@@ -243,7 +243,7 @@ describe('ChatService links', () => {
       linkPreviewWaitMs: 0,
       captionWaitMs: 0,
       maxImagesPerMessage: 4,
-      linkReading: { read: web, waitMs: 1000 },
+      linkReading: { read: web, waitMs: 1000, maxLinks: 3 },
       ...extra
     };
     return { chat: new ChatService(database, captioner as ImageCaptioner | undefined, serviceOptions), database };
@@ -252,13 +252,13 @@ describe('ChatService links', () => {
 
   test('puts what the links say under the message, skipping suppressed links and the bot’s own; stops waiting for a slow one', async () => {
     const read = vi.fn(web);
-    const { chat } = service({ linkReading: { read, waitMs: 1000 } });
+    const { chat } = service({ linkReading: { read, waitMs: 1000, maxLinks: 3 } });
     await chat.ingest(message('m1', `see ${URL_A} and <https://hidden.example/>`));
     await chat.ingest(message('m2', 'https://example.com/x'), false);
     expect(read).toHaveBeenCalledTimes(1);
     expect(history(chat)).toEqual(['    [page] cats on keyboards', '#2 @bob: https://example.com/x']);
 
-    const slow = service({ linkReading: { read: async () => new Promise<undefined>(noop), waitMs: 20 } });
+    const slow = service({ linkReading: { read: async () => new Promise<undefined>(noop), waitMs: 20, maxLinks: 3 } });
     await slow.chat.ingest(message('m1', `see ${URL_A}`));
     expect(history(slow.chat)).toEqual([]);
   });
@@ -281,7 +281,7 @@ describe('ChatService links', () => {
       cached: (): undefined => undefined
     });
     const ingest = async (captions: ReturnType<typeof captioner>): Promise<string[]> => {
-      const { chat } = service({ linkReading: { read: withMedia, waitMs: 1000 } }, captions);
+      const { chat } = service({ linkReading: { read: withMedia, waitMs: 1000, maxLinks: 3 } }, captions);
       await chat.ingest(message('m1', `look ${URL_A}`));
       return history(chat);
     };

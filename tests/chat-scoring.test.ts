@@ -41,7 +41,7 @@ describe('scoreReplyOpportunity', () => {
   test('offers the allowed reactions only when there are some', async () => {
     await score('{}', [':om2:', '👀']);
     expect(sentContent()).toContain('the one of [:om2:, 👀]');
-    expect(sentContent()).toContain('or null for plain chat. :om2: is for funny.');
+    expect(sentContent()).toContain('or null for plain chat.\n:om2: is for\nfunny.');
 
     await score('{}');
     expect(sentContent()).not.toContain('"react"');

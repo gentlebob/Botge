@@ -10,7 +10,7 @@ export type LinkJudgement = {
   readonly keywords: readonly string[];
 };
 
-export type LinkMemoryOptions = LlmChatLinkMemorySettings & {
+export type LinkMemoryOptions = Omit<LlmChatLinkMemorySettings, 'prompt'> & {
   // Undefined when the answer is unusable.
   readonly judge: (channelId: string, entry: ChatEntry) => Promise<LinkJudgement | undefined>;
 };

@@ -1,11 +1,11 @@
 /** @format */
 
 import { execFile } from 'node:child_process';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 
+import { TMP_DIR } from '../../directory-paths.ts';
 import type { LinkMedia } from './link-reader.ts';
 import { safeFetchBytes } from './safe-url.ts';
 
@@ -16,9 +16,6 @@ const MAX_WATCHES = 2;
 const FRAMES = 6;
 const MIN_FRAME_WIDTH = 160;
 const SEEK_OVER_SECONDS = 40;
-
-export const VIDEO_PROMPT =
-  'This image is a contact sheet of one video, read left to right, top to bottom. Describe the video itself in one or two plain sentences, for a chat member who cannot watch it: what happens, and any on-screen text exactly. Never mention frames, grids, panels or numbering, and use no lists.';
 
 export type StoryboardFrame = { readonly sheetUrl: string; readonly crop: string };
 
@@ -97,7 +94,9 @@ async function grid(
   try {
     if (!(await hasFfmpeg())) return undefined;
 
-    dir = await mkdtemp(join(tmpdir(), 'botge-video-'));
+    // The Node permission model (node.config.json) allows writes under data/ only.
+    await mkdir(TMP_DIR, { recursive: true });
+    dir = await mkdtemp(join(TMP_DIR, 'video-'));
     const tmp = dir;
     return await limited(async () => {
       const out = join(tmp, 'grid.jpg');

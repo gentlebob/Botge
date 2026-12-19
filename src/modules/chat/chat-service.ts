@@ -17,7 +17,7 @@ import { ChatHistory, type HistoryWatermarks } from './chat-history.ts';
 import { LinkMemory, renderShared, type LinkMemoryOptions, type Pause } from './link-memory.ts';
 import { TagLeaderboard, type Roast } from './tag-leaderboard.ts';
 import type { LinkContent } from '../link-reader/link-reader.ts';
-import { VIDEO_PROMPT, watch } from '../link-reader/video.ts';
+import { watch } from '../link-reader/video.ts';
 import { logError } from '../../utils/public/log-error.ts';
 import { draftFromMessage, embeddableUrls, embedCount, expectedEmbedCount, imageCacheKey } from './message-to-entry.ts';
 
@@ -29,9 +29,15 @@ export type ChatServiceOptions = {
   // are filled in once they arrive.
   readonly captionWaitMs: number;
   readonly maxImagesPerMessage: number;
-  // Undefined when link reading is off. A message waits up to `waitMs` for what its links say.
+  // Undefined when link reading is off. A message waits up to `waitMs` for what its first
+  // `maxLinks` links say. Without `videoPrompt` videos are not watched, only their poster is captioned.
   readonly linkReading?:
-    | { readonly read: (url: string) => Promise<LinkContent | undefined>; readonly waitMs: number }
+    | {
+        readonly read: (url: string) => Promise<LinkContent | undefined>;
+        readonly waitMs: number;
+        readonly maxLinks: number;
+        readonly videoPrompt?: string | undefined;
+      }
     | undefined;
   // Undefined when link memory is off.
   readonly linkMemory?: LinkMemoryOptions | undefined;
@@ -39,8 +45,6 @@ export type ChatServiceOptions = {
   readonly tagLeaderboard?: LlmChatTagLeaderboardSettings | undefined;
   readonly roast?: Roast | undefined;
 };
-
-const MAX_LINKS_PER_MESSAGE = 3;
 
 // The fields of an entry that come from the message itself, and change when it's edited.
 type MessageContent = Pick<ChatEntryDraft, 'text' | 'mentions' | 'images' | 'links' | 'files'>;
@@ -292,13 +296,13 @@ export class ChatService {
     const deadline = Date.now() + reading.waitMs;
     // Watching costs a download and a model call, so a message gets one video.
     const watching = { taken: false };
-    const urls = embeddableUrls(text).slice(0, MAX_LINKS_PER_MESSAGE);
+    const urls = embeddableUrls(text).slice(0, reading.maxLinks);
     const contents = await Promise.all(
       urls.map(async (url) => {
         const content = await withTimeout(reading.read(url), reading.waitMs, undefined);
         return content === undefined || isSpoilered(text, url)
           ? content
-          : this.#captionMedia(content, userId, deadline, watching);
+          : this.#captionMedia(content, userId, deadline, watching, reading.videoPrompt);
       })
     );
     return contents.filter((content) => content !== undefined).map(withoutWatchSources);
@@ -310,7 +314,8 @@ export class ChatService {
     content: LinkContent,
     userId: string,
     deadline: number,
-    watching: { taken: boolean }
+    watching: { taken: boolean },
+    videoPrompt: string | undefined
   ): Promise<LinkContent> {
     const captioner = this.#captioner;
     if (captioner === undefined || content.media === undefined) return content;
@@ -319,7 +324,7 @@ export class ChatService {
       content.media.map(async (item) => {
         const left = (): number => Math.max(0, deadline - Date.now());
         const key = `watched:${item.video ?? item.url}`;
-        const watchable = (item.video ?? item.storyboard) !== undefined;
+        const watchable = videoPrompt !== undefined && (item.video ?? item.storyboard) !== undefined;
         const seen = watchable ? captioner.cached(key) : undefined;
         if (seen !== undefined) return { ...item, caption: seen };
 
@@ -327,9 +332,9 @@ export class ChatService {
         watching.taken ||= canWatch;
         const grid = canWatch ? await withTimeout(watch(item, left()), left(), undefined) : undefined;
         const caption = await withTimeout(
-          grid === undefined
+          grid === undefined || videoPrompt === undefined
             ? captioner.caption({ key: imageCacheKey(item.url), url: item.url }, userId)
-            : captioner.caption({ key, url: grid, prompt: VIDEO_PROMPT }, userId),
+            : captioner.caption({ key, url: grid, prompt: videoPrompt }, userId),
           left(),
           null
         );

@@ -60,7 +60,9 @@ export function newChatService(
               sites: linkReading.sites,
               timeoutMs: (linkReading.timeoutSeconds * 1000) / 2
             }),
-          waitMs: linkReading.timeoutSeconds * 1000
+          waitMs: linkReading.timeoutSeconds * 1000,
+          maxLinks: linkReading.maxLinksPerMessage,
+          videoPrompt: linkReading.watchVideos ? linkReading.videoPrompt.join('\n') : undefined
         }
       : undefined,
     tagLeaderboard: tagLeaderboard.enabled ? tagLeaderboard : undefined,
@@ -72,7 +74,8 @@ export function newChatService(
           judge: async (channelId, entry) =>
             judgeLink(
               { openai, userId: entry.author.id, channelId },
-              renderEntry(entry, entry.seq)
+              renderEntry(entry, entry.seq),
+              linkMemory.prompt.join('\n')
             )
         }
       : undefined
