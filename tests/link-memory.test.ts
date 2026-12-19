@@ -132,9 +132,19 @@ describe('LinkMemory saving', () => {
     expect(empty.loadLinkMemories('g1')).toEqual([]);
   });
 
+  test('does not judge a link the guild already stores', async () => {
+    const database = new ChatDatabase(':memory:');
+    const judge = vi.fn(judging(GOOD));
+    const memory = new LinkMemory(database, options({ judge, judgeCooldownSeconds: 0 }));
+    await consider(memory);
+    await consider(memory);
+    expect(judge).toHaveBeenCalledTimes(1);
+    expect(database.loadLinkMemories('g1')).toHaveLength(1);
+  });
+
   test('judges at most once per channel per cooldown', async () => {
     vi.useFakeTimers({ now: 1_000_000 });
-    const judge = vi.fn(judging(GOOD));
+    const judge = vi.fn(judging(undefined));
     const memory = new LinkMemory(new ChatDatabase(':memory:'), options({ judge }));
 
     await consider(memory);
@@ -291,6 +301,14 @@ describe('ChatService links', () => {
       '    [x post] look',
       '    [x video] 0:32 — a dog | captions: hi'
     ]);
+  });
+
+  test('an edit that changes the text drops what the old link said', async () => {
+    const { chat } = service();
+    await chat.ingest(message('m1', `see ${URL_A}`));
+    expect(history(chat)).toEqual(['    [page] cats on keyboards']);
+    chat.refresh(message('m1', 'never mind'));
+    expect(history(chat)).toEqual([]);
   });
 
   describe('link memory', () => {

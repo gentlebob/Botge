@@ -109,7 +109,7 @@ function loadChatConfig(chat: LlmChatConfigJson | undefined): LlmChatConfig {
       maxPerMessage: captions?.maxPerMessage ?? DEFAULT_IMAGE_CAPTIONS.maxPerMessage
     },
     linkReading: feature<LlmChatLinkReadingSettings>(
-      { sites: ['x', 'youtube', 'reddit', 'web'], timeoutSeconds: 6 },
+      { sites: ['x', 'youtube', 'reddit', 'instagram', 'web'], timeoutSeconds: 6 },
       chat.linkReading
     ),
     linkMemory: feature<LlmChatLinkMemorySettings>(

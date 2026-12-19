@@ -1,18 +1,25 @@
 /** @format */
 
 import { clip } from '../chat/chat-entry.ts';
+import { igRef, readInstagram } from './instagram.ts';
 import { readReddit, redditRef } from './reddit.ts';
 import { isSafeUrl } from './safe-url.ts';
 import { readWeb, webRef } from './web.ts';
 import { readX, xStatusId } from './x.ts';
 import { readYoutube, youtubeVideoId } from './youtube.ts';
 
-export type LinkSite = 'x' | 'youtube' | 'reddit' | 'web';
+export type LinkSite = 'x' | 'youtube' | 'reddit' | 'instagram' | 'web';
 
-/** An image a link shows. It renders under the link's lines once it has a caption. */
+/**
+ * An image a link shows. It renders under the link's lines once it has a caption. A video's
+ * `url` is its poster, and `video` an mp4, or `storyboard` a YouTube storyboard
+ * spec, to watch in its place when that works.
+ */
 export type LinkMedia = {
   readonly label: string;
   readonly url: string;
+  readonly video?: string;
+  readonly storyboard?: string;
   readonly before?: string;
   readonly after?: string;
   readonly caption?: string;
@@ -32,13 +39,14 @@ const READERS = [
   { kind: 'x', ref: xStatusId, read: readX },
   { kind: 'youtube', ref: youtubeVideoId, read: readYoutube },
   { kind: 'reddit', ref: redditRef, read: readReddit },
+  { kind: 'instagram', ref: igRef, read: readInstagram },
   { kind: 'web', ref: webRef, read: readWeb }
 ] as const;
 
 const DEFAULT_TIMEOUT_MS = 6000;
 const CACHE_TTL_MS = 10 * 60 * 1000;
 const MAX_CACHED = 200;
-const MAX_CHARS = 2000;
+const MAX_CHARS = 1200;
 
 // Holds the promise, so a second read of a link in flight joins the first.
 const cache = new Map<
@@ -78,7 +86,7 @@ function capLines(lines: readonly string[]): string[] {
 }
 
 /**
- * Read an X post, YouTube video, Reddit post or web page. Never throws.
+ * Read an X post, YouTube video, Reddit post, Instagram post or web page. Never throws.
  *
  * @param sites - The kinds of link to read; default all.
  * @param timeoutMs - For each request, not the whole read.

@@ -94,12 +94,10 @@ export async function chatMessageCreateHandler(
   // 1. Add to the history, once its link previews and image captions are in.
   //    That can take a few seconds, so a mention shows typing already.
   const ingest = async (): Promise<ChatEntry> => chat.ingest(message);
-  const entry = await (directMention ? withTyping(channel, ingest) : ingest()).catch(
-    (error: unknown) => {
-      logError(error, 'Adding message to chat history failed:');
-      return undefined;
-    }
-  );
+  const entry = await (directMention ? withTyping(channel, ingest) : ingest()).catch((error: unknown) => {
+    logError(error, 'Adding message to chat history failed:');
+    return undefined;
+  });
   if (entry === undefined) return;
   // A successfully read link gets a reaction, not a reply (a direct mention still replies).
   const linkPost = !directMention && entry.linkContents?.some((c) => c.unavailable !== true) === true;
@@ -119,23 +117,26 @@ export async function chatMessageCreateHandler(
   //    that came in meanwhile.
   const channelName = 'name' in channel ? channel.name : channelId;
   const context: ChatRequestContext = { openai, userId: message.author.id, channelId };
-  const prompt = (): ReturnType<ChatService['prompt']> =>
-    chat.prompt(channelId, message.guild, self);
+  const prompt = (): ReturnType<ChatService['prompt']> => chat.prompt(channelId, message.guild, self);
   // The shared links that went into the reply prompt, to count as brought up once it is sent.
   let sharedIds: readonly number[] = [];
   const reply = async (): Promise<string> =>
     withTyping(channel, async () => {
       const replyPrompt = prompt();
       ({ sharedIds } = replyPrompt);
-      return generateReply(context, replyPrompt);
+      const text = await generateReply(context, replyPrompt);
+      return behavior.maxReplyChars === undefined ? text : trimReply(text, behavior.maxReplyChars);
     });
 
   // Custom emoji name → id: names go in the scoring prompt, ids go to message.react.
   const guildEmojis =
-    reactions.enabled && message.guild ?
-      customEmojiIds(message.guild.id, reactions.customEmojis, [...message.guild.emojis.cache.values()])
-    : [];
-  const allowed = reactions.enabled ? allowedReactions(reactions.emojis, guildEmojis) : [];
+    reactions.enabled && message.guild
+      ? customEmojiIds(message.guild.id, reactions.customEmojis, [...message.guild.emojis.cache.values()])
+      : [];
+  // Decided before scoring, so a message that cannot react does not pay for reaction tokens.
+  const mayReact = reactions.enabled && canReact(channelId, Date.now(), reactions.cooldownSeconds, reactions.chance);
+  if (linkPost && !mayReact) return;
+  const allowed = mayReact ? allowedReactions(reactions.emojis, guildEmojis) : [];
 
   let scoring: ScoreReplyOpportunityResult | undefined = undefined;
   let replyText: string | undefined;
@@ -164,13 +165,10 @@ export async function chatMessageCreateHandler(
 
   // 6. Not replying: react instead, when the model suggested one and the gate allows it.
   if (replyText === undefined || replyText === '') {
-    if (!reactions.enabled) return;
+    if (!mayReact) return;
 
     const emoji = resolveReaction(scoring?.react, reactions.emojis, guildEmojis);
-    if (
-      emoji !== undefined
-      && canReact(channelId, Date.now(), reactions.cooldownSeconds, reactions.chance)
-    ) {
+    if (emoji !== undefined) {
       try {
         await message.react(emoji);
         markReacted(channelId, Date.now());
@@ -183,14 +181,12 @@ export async function chatMessageCreateHandler(
   }
 
   // 7. Send the message. The model writes names, never pings.
-  const content =
-    behavior.maxReplyChars === undefined ? replyText : trimReply(replyText, behavior.maxReplyChars);
   try {
     const sent = await message.reply({
-      content,
+      content: replyText,
       allowedMentions: { parse: [], repliedUser: true }
     });
-    console.log(`✅ Sent: "${content}"`);
+    console.log(`✅ Sent: "${replyText}"`);
 
     await chat.ingest(sent, false);
     chat.markMentioned(channelId, sharedIds);

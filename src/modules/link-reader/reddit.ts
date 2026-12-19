@@ -3,14 +3,15 @@
 import type { DeepReadonly } from 'ts-essentials';
 
 import { clip } from '../chat/chat-entry.ts';
-import type { LinkRead } from './link-reader.ts';
+import type { LinkMedia, LinkRead } from './link-reader.ts';
 import { fetchJson, firstOf, JSON_HEADERS } from './safe-url.ts';
 
 const REDDIT_HOST = /^(?:(?:www|old|new|np|m)\.)?reddit\.com$/;
 const POST_PATH = /^\/(?:(?:r|u|user)\/[\w-]+\/)?comments\/(\w+)/;
 const SHARE_PATH = /^\/(?:r|u|user)\/[\w-]+\/s\/\w+\/?$/;
-const MAX_COMMENTS = 5;
+const MAX_COMMENTS = 3;
 const IMAGE_URL = /^https?:\/\/i\.redd\.it\/|\.(?:jpe?g|png|webp|gif)(?:\?|$)/i;
+const GIF_URL = /\.gif(?:\?|$)/i;
 const ARCHIVE = 'https://arctic-shift.photon-reddit.com/api';
 
 type Post = {
@@ -19,6 +20,8 @@ type Post = {
   subreddit?: string;
   selftext?: string;
   url?: string;
+  secure_media?: { reddit_video?: { fallback_url?: string } };
+  preview?: { images?: { source?: { url?: string } }[] };
 };
 type Comments = DeepReadonly<{
   data?: { data?: { author?: string; body?: string; score?: number } }[];
@@ -81,11 +84,22 @@ async function topComments(id: string, timeoutMs: number): Promise<string[]> {
     .map((c) => `[reddit comment] u/${c?.author ?? 'unknown'}: ${clip(c?.body ?? '', 300)}`);
 }
 
+// The archive's fields cannot be listed for these, so the request takes whole posts.
+function mediaOf({ url, secure_media: hosted, preview }: Post): LinkMedia[] {
+  if (url !== undefined && IMAGE_URL.test(url)) {
+    return [{ label: 'reddit image', url, ...(GIF_URL.test(url) ? { video: url } : {}) }];
+  }
+
+  // fallback_url is a plain mp4 without sound; the audio and the adaptive streams are separate.
+  const video = hosted?.reddit_video?.fallback_url;
+  const poster = preview?.images?.[0]?.source?.url;
+  return video === undefined || poster === undefined ?
+      []
+    : [{ label: 'reddit video', url: poster.replaceAll('&amp;', '&'), video }];
+}
+
 async function fromArchive(id: string, timeoutMs: number): Promise<LinkRead | undefined> {
-  const { data } = await fetchJson<{ data?: Post[] }>(
-    `${ARCHIVE}/posts/ids?ids=${id}&fields=title,author,subreddit,selftext,url`,
-    timeoutMs
-  );
+  const { data } = await fetchJson<{ data?: Post[] }>(`${ARCHIVE}/posts/ids?ids=${id}`, timeoutMs);
   const post = data?.[0];
   if (post?.title === undefined) return undefined;
 
@@ -96,10 +110,7 @@ async function fromArchive(id: string, timeoutMs: number): Promise<LinkRead | un
       `${line(post.subreddit, post.author, post.title)}${text === '' ? '' : ` — ${text}`}`,
       ...(comments ?? [])
     ],
-    media:
-      post.url !== undefined && IMAGE_URL.test(post.url) ?
-        [{ label: 'reddit image', url: post.url }]
-      : []
+    media: mediaOf(post)
   };
 }
 

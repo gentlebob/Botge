@@ -62,6 +62,7 @@ type Setup = Readonly<{
   read?: (url: string) => Promise<LinkContent | undefined>;
   emojis?: readonly (readonly [string, string])[];
   prior?: string;
+  reactions?: Record<string, unknown>;
 }>;
 
 /** Runs the handler on one message after the history gate (3 messages) is met. */
@@ -71,7 +72,8 @@ async function run({
   behavior,
   read,
   emojis = [],
-  prior
+  prior,
+  reactions
 }: Setup = {}): Promise<Ran> {
   const channelId = `c${nextId++}`;
   chatConfigMock.mockReturnValue({
@@ -83,7 +85,8 @@ async function run({
       emojis: ['😂', '🔥'],
       customEmojis: ['peepoCute', 'catSigh'],
       cooldownSeconds: 120,
-      chance: 1
+      chance: 1,
+      ...reactions
     }
   });
   const options: ChatServiceOptions = {
@@ -179,6 +182,12 @@ describe('reactions', () => {
 });
 
 describe('link posts', () => {
+  test('skips scoring when reactions cannot happen', async () => {
+    scored(true, '🔥');
+    await run({ text: LINK, read: read(), reactions: { enabled: false } });
+    expect(scoreReplyOpportunityMock).not.toHaveBeenCalled();
+  });
+
   test('a read link is reacted to, never replied to, and goes into the history', async () => {
     scored(true, '🔥');
     const { reply, react, chat, channelId } = await run({ text: LINK, read: read() });
@@ -210,6 +219,12 @@ describe('replies', () => {
     generateReplyMock.mockClear();
     expect(sent((await run({ ...asked, behavior: {} })).reply)).toBe(PRIOR);
     expect(generateReplyMock).toHaveBeenCalledTimes(1);
+  });
+
+  test('checks the cut reply for repeats, as the history stores it', async () => {
+    generateReplyMock.mockResolvedValueOnce(`${PRIOR} ${'x'.repeat(200)}`).mockResolvedValueOnce('fresh');
+    const { reply } = await run({ ...asked, behavior: { repeatThreshold: 0.6, maxReplyChars: PRIOR.length } });
+    expect([generateReplyMock.mock.calls.length, sent(reply)]).toEqual([2, 'fresh']);
   });
 
   test('cuts a long reply at a word boundary when maxReplyChars is set', async () => {

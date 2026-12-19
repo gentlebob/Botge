@@ -28,7 +28,16 @@ type Media = DeepReadonly<{
   thumbnail_url?: string | undefined;
   duration?: number | undefined;
   captions?: { language?: string; url?: string }[] | undefined;
+  formats?: { url?: string; container?: string; bitrate?: number }[] | undefined;
 }>;
+
+// The grid frames are 320px wide, so the smallest mp4 is enough; the top-level url can be 4K.
+function smallestMp4(item: Media): string | undefined {
+  let best: { readonly url?: string; readonly bitrate?: number } | undefined = undefined;
+  for (const format of item.formats ?? [])
+    if (format.container === 'mp4' && (format.bitrate ?? 0) < (best?.bitrate ?? Infinity)) best = format;
+  return best?.url ?? item.url;
+}
 type Post = DeepReadonly<{
   text?: string | undefined;
   likes?: number | undefined;
@@ -96,9 +105,11 @@ async function mediaOf(posts: readonly Post[], timeoutMs: number): Promise<LinkM
             async () => spokenText((await safeFetch(url, { timeoutMs })).text) || undefined
           )
         );
+      const video = smallestMp4(item);
       return {
         label: 'x video',
         url: item.thumbnail_url ?? '',
+        ...(video === undefined ? {} : { video }),
         before: item.type === 'gif' ? 'gif' : clock(item.duration ?? 0),
         ...(spoken === undefined ? {} : { after: `captions: ${spoken}` })
       };

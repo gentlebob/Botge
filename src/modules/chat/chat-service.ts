@@ -15,14 +15,9 @@ import {
 import { ChatHistory, type HistoryWatermarks } from './chat-history.ts';
 import { LinkMemory, renderShared, type LinkMemoryOptions, type Pause } from './link-memory.ts';
 import type { LinkContent } from '../link-reader/link-reader.ts';
+import { VIDEO_PROMPT, watch } from '../link-reader/video.ts';
 import { logError } from '../../utils/public/log-error.ts';
-import {
-  draftFromMessage,
-  embeddableUrls,
-  embedCount,
-  expectedEmbedCount,
-  imageCacheKey
-} from './message-to-entry.ts';
+import { draftFromMessage, embeddableUrls, embedCount, expectedEmbedCount, imageCacheKey } from './message-to-entry.ts';
 
 export type ChatServiceOptions = {
   readonly watermarks: () => HistoryWatermarks;
@@ -53,6 +48,16 @@ function contentOf(entry: MessageContent): string {
 // Whether the link sits inside a ||spoiler||.
 const isSpoilered = (text: string, url: string): boolean =>
   (text.match(/\|\|.+?\|\|/gs) ?? []).some((spoiler) => spoiler.includes(url));
+
+// Rendering needs only the labels and captions, not the long sources a video was watched from.
+function withoutWatchSources(content: LinkContent): LinkContent {
+  return content.media === undefined
+    ? content
+    : {
+        ...content,
+        media: content.media.map(({ video: _video, storyboard: _storyboard, ...rest }) => rest)
+      };
+}
 
 async function withTimeout<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T> {
   let timer: NodeJS.Timeout | undefined = undefined;
@@ -104,8 +109,7 @@ export class ChatService {
     this.#captioner = captioner;
     this.#options = options;
     this.#history = new ChatHistory(database, options.watermarks);
-    this.#linkMemory =
-      options.linkMemory === undefined ? undefined : new LinkMemory(database, options.linkMemory);
+    this.#linkMemory = options.linkMemory === undefined ? undefined : new LinkMemory(database, options.linkMemory);
 
     for (const { guildId, userId, nickname } of database.loadNicknames())
       this.#nicknames.set(`${guildId}:${userId}`, nickname);
@@ -180,12 +184,15 @@ export class ChatService {
       const images = fresh.images.map((image) => ({
         ...image,
         caption:
-          entry.images.find((old) => old.key === image.key)?.caption
-          ?? this.#captioner?.cached(image.key)
-          ?? null
+          entry.images.find((old) => old.key === image.key)?.caption ?? this.#captioner?.cached(image.key) ?? null
       }));
       const content: MessageContent = { ...fresh, images };
-      return contentOf(content) === contentOf(entry) ? entry : { ...entry, ...content };
+      if (contentOf(content) === contentOf(entry)) return entry;
+
+      // An edit that changed the text may have dropped or swapped the link that was read.
+      const { linkContents, ...rest } = entry;
+      const kept = fresh.text === entry.text && linkContents !== undefined ? { linkContents } : {};
+      return { ...rest, ...kept, ...content };
     });
     if (updated === undefined) return;
 
@@ -207,8 +214,7 @@ export class ChatService {
   ): ChatPrompt & { readonly sharedIds: readonly number[] } {
     const entries = this.#history.entries(channelId);
     const history = renderHistory(entries);
-    const memories =
-      guild === null ? [] : (this.#linkMemory?.recall(guild.id, channelId, entries, history) ?? []);
+    const memories = guild === null ? [] : (this.#linkMemory?.recall(guild.id, channelId, entries, history) ?? []);
 
     return {
       history,
@@ -245,6 +251,10 @@ export class ChatService {
   }
 
   async #prepare(message: Readonly<Message>, waitForLinkPreviews: boolean): Promise<ChatEntryDraft> {
+    // Link reading needs only the message text, so it runs while the embeds are awaited.
+    const reading = waitForLinkPreviews
+      ? this.#readLinks(draftFromMessage(message, this.#options.maxImagesPerMessage).text, message.author.id)
+      : undefined;
     if (waitForLinkPreviews) await this.#waitForEmbeds(message);
 
     const draft = draftFromMessage(message, this.#options.maxImagesPerMessage);
@@ -252,13 +262,13 @@ export class ChatService {
       Promise.all(
         draft.images.map(async (image) => {
           const caption = this.#captionInBackground(message.channelId, message, image);
-          return caption === undefined ? image : (
-              { ...image, caption: await withTimeout(caption, this.#options.captionWaitMs, null) }
-            );
+          return caption === undefined
+            ? image
+            : { ...image, caption: await withTimeout(caption, this.#options.captionWaitMs, null) };
         })
       ),
       // The bot's own messages are added right away, so their links are not read.
-      waitForLinkPreviews ? this.#readLinks(draft.text, message.author.id) : []
+      reading ?? []
     ]);
 
     return { ...draft, images, ...(linkContents.length > 0 ? { linkContents } : {}) };
@@ -270,32 +280,47 @@ export class ChatService {
     if (reading === undefined) return [];
 
     const deadline = Date.now() + reading.waitMs;
+    // Watching costs a download and a model call, so a message gets one video.
+    const watching = { taken: false };
     const urls = embeddableUrls(text).slice(0, MAX_LINKS_PER_MESSAGE);
     const contents = await Promise.all(
       urls.map(async (url) => {
         const content = await withTimeout(reading.read(url), reading.waitMs, undefined);
-        return content === undefined || isSpoilered(text, url) ?
-            content
-          : this.#captionMedia(content, userId, deadline);
+        return content === undefined || isSpoilered(text, url)
+          ? content
+          : this.#captionMedia(content, userId, deadline, watching);
       })
     );
-    return contents.filter((content) => content !== undefined);
+    return contents.filter((content) => content !== undefined).map(withoutWatchSources);
   }
 
-  // Images a link shows. A caption that is late or fails leaves the link's own text as it was.
+  // Images a link shows, and the frames of its videos. A caption that is late or fails leaves
+  // the link's own text as it was.
   async #captionMedia(
     content: LinkContent,
     userId: string,
-    deadline: number
+    deadline: number,
+    watching: { taken: boolean }
   ): Promise<LinkContent> {
     const captioner = this.#captioner;
     if (captioner === undefined || content.media === undefined) return content;
 
     const media = await Promise.all(
       content.media.map(async (item) => {
+        const left = (): number => Math.max(0, deadline - Date.now());
+        const key = `watched:${item.video ?? item.url}`;
+        const watchable = (item.video ?? item.storyboard) !== undefined;
+        const seen = watchable ? captioner.cached(key) : undefined;
+        if (seen !== undefined) return { ...item, caption: seen };
+
+        const canWatch = !watching.taken && watchable;
+        watching.taken ||= canWatch;
+        const grid = canWatch ? await withTimeout(watch(item, left()), left(), undefined) : undefined;
         const caption = await withTimeout(
-          captioner.caption({ key: imageCacheKey(item.url), url: item.url }, userId),
-          Math.max(0, deadline - Date.now()),
+          grid === undefined
+            ? captioner.caption({ key: imageCacheKey(item.url), url: item.url }, userId)
+            : captioner.caption({ key, url: grid, prompt: VIDEO_PROMPT }, userId),
+          left(),
           null
         );
         return caption === null ? item : { ...item, caption };
@@ -349,12 +374,12 @@ export class ChatService {
 
   #setCaption(channelId: string, messageId: string, key: string, caption: string): void {
     this.#history.update(channelId, messageId, (entry) =>
-      entry.images.some((image) => image.key === key && image.caption === null) ?
-        {
-          ...entry,
-          images: entry.images.map((image) => (image.key === key ? { ...image, caption } : image))
-        }
-      : entry
+      entry.images.some((image) => image.key === key && image.caption === null)
+        ? {
+            ...entry,
+            images: entry.images.map((image) => (image.key === key ? { ...image, caption } : image))
+          }
+        : entry
     );
   }
 
@@ -366,9 +391,7 @@ export class ChatService {
     return {
       ...draft,
       images: draft.images.map((image) =>
-        image.caption !== null || image.spoiler ? image : (
-          { ...image, caption: captioner.cached(image.key) ?? null }
-        )
+        image.caption !== null || image.spoiler ? image : { ...image, caption: captioner.cached(image.key) ?? null }
       )
     };
   }
@@ -390,8 +413,6 @@ export class ChatService {
   #nickname(guild: Readonly<Guild> | null, userId: string): string | undefined {
     if (guild === null) return undefined;
 
-    return (
-      guild.members.cache.get(userId)?.displayName ?? this.#nicknames.get(`${guild.id}:${userId}`)
-    );
+    return guild.members.cache.get(userId)?.displayName ?? this.#nicknames.get(`${guild.id}:${userId}`);
   }
 }

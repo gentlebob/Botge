@@ -1,12 +1,16 @@
 /** @format */
 
-import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { renderEntry, type ChatEntry } from 'src/modules/chat/chat-entry.ts';
 import { clearLinkCache, readLink } from 'src/modules/link-reader/link-reader.ts';
 import { isSafeUrl, safeFetch } from 'src/modules/link-reader/safe-url.ts';
+import { storyboardFrames, watch, watchVideo } from 'src/modules/link-reader/video.ts';
 
 const fixture = (name: string): string =>
   readFileSync(new URL(`fixtures/link-reader/${name}`, import.meta.url), 'utf8');
@@ -86,7 +90,15 @@ afterEach(() => {
 });
 
 test('safe URLs: rejects private and non-http targets, and safeFetch re-checks every redirect hop', async () => {
-  for (const url of ['http://localhost/x', 'http://10.1.2.3/', 'http://0x7f.1/', 'http://[::1]/', 'file:///x'])
+  for (const url of [
+    'http://localhost/x',
+    'http://10.1.2.3/',
+    'http://0x7f.1/',
+    'http://[::1]/',
+    'file:///x',
+    'http://chromadb:8000/',
+    'http://nginx'
+  ])
     expect(isSafeUrl(url)).toBe(false);
   expect(isSafeUrl('https://example.com:8443/x?b=1') && isSafeUrl('http://8.8.8.8/')).toBe(true);
 
@@ -182,7 +194,7 @@ test('YouTube: reads title, channel, description, chapters, top comments and the
     '[youtube chapters] 0:00 Intro; 0:05 The elephants; 0:15 Outro',
     "[youtube comment] @SanDiegoZoo: We're so honored that the first ever YouTube video was filme"
   ]);
-  expect(content?.lines).toHaveLength(12);
+  expect(content?.lines).toHaveLength(7);
   expect(content?.media).toEqual([
     { label: 'youtube thumbnail', url: 'https://i.ytimg.com/vi/jNQXAC9IVRw/hqdefault.jpg' }
   ]);
@@ -202,6 +214,12 @@ describe('web pages', () => {
     expect(seen).toEqual([PAGE, `https://r.jina.ai/${PAGE}`]);
   });
 
+  test('does not ask Jina about a page that is gone', async () => {
+    const seen = stub([PAGE, { status: 404 }], [`https://r.jina.ai/${PAGE}`, { body: fixture('jina.txt') }]);
+    expect(await readLink(PAGE)).toMatchObject({ unavailable: true });
+    expect(seen).toEqual([PAGE]);
+  });
+
   test('uses the description of a script-only page, and shows nothing for a file', async () => {
     const description = 'A long enough description of what this single page app is all about.';
     stub([PAGE, html(`<title>App</title><meta content="${description}" property="og:description">`)]);
@@ -214,7 +232,7 @@ describe('web pages', () => {
 });
 
 describe('Reddit', () => {
-  test('shows the post and its top 5 comments by score, skipping removed ones', async () => {
+  test('shows the post and its top 3 comments by score, skipping removed ones', async () => {
     const removed = { data: { author: 'a', body: '[removed]', score: 999 } };
     const { data } = JSON.parse(fixture('rd-tree.json')) as { data: unknown[] };
     const selftext = `"selftext":"${'x'.repeat(900)}"`;
@@ -224,10 +242,16 @@ describe('Reddit', () => {
     );
 
     const read = await lines(RD_URL);
-    expect(read).toHaveLength(6);
+    expect(read).toHaveLength(4);
     expect(read?.[0]).toMatch(new RegExp(`^\\[reddit post\\] r/programming u/Cool-Click1253: ${RD_TITLE} — x+…$`));
     const commenters = read?.slice(1).map((line) => /u\/(\w+):/.exec(line)?.[1]);
-    expect(commenters).toEqual(['Clashsoft', 'OutsideDay5980', 'EmperorOfCanada', 'neoneye2', 'ptoki']);
+    expect(commenters).toEqual(['Clashsoft', 'OutsideDay5980', 'EmperorOfCanada']);
+  });
+
+  test('watches a GIF post as a video', async () => {
+    const gif = 'https://i.redd.it/abc.gif';
+    stub([RD_POST, json(fixture('rd-post.json').replace('https://octri.dev/blog/how-13-bytes-increased-our-gzipped-logs-by-85-percent', gif))], rdTree);
+    expect((await readLink(RD_URL))?.media).toEqual([{ label: 'reddit image', url: gif, video: gif }]);
   });
 
   test('falls back to oEmbed when the archive lacks the post', async () => {
@@ -235,6 +259,90 @@ describe('Reddit', () => {
     expect(await lines(RD_URL)).toEqual([
       `[reddit post] r/programming u/Cool-Click1253: ${RD_TITLE} (comments unavailable)`
     ]);
+  });
+});
+
+test('YouTube: a storyboard makes it a video, and promo links leave the description', async () => {
+  const watchPage = fixture('yt-watch.html')
+    .replace('{"videoDetails"', '{"storyboards": {"playerStoryboardSpecRenderer": {"spec": "s"}}, "videoDetails"')
+    .replace('"shortDescription": "', '"shortDescription": "►Twitter: https://t.co/a ►Discord: https://d.gg/b\\nhttps://x.com/c\\nGreat video. ');
+  stub([YT, html(watchPage)], [YT_NEXT, json({})]);
+  const read = await readLink(YT_URL);
+  expect(read?.lines[0]).toBe('[youtube] Me at the zoo — jawed | Great video. First video on YouTube. Subscribe for more.');
+  expect(read?.media?.[0]?.label).toBe('youtube video');
+});
+
+describe('Instagram and video watching', () => {
+  const IG = 'https://www.oginstagram.com/reel/DhFzCfHzr3e/';
+  const igOk: Route = [IG, html(fixture('ig.html'))];
+
+  test.each([
+    'https://www.instagram.com/reel/DhFzCfHzr3e/?igsh=x',
+    'https://instagram.com/reels/DhFzCfHzr3e',
+    'https://kkinstagram.com/cat.doog_07/reel/DhFzCfHzr3e/'
+  ])('reads %s as the reel on the mirror', async (url) => {
+    const seen = stub(igOk);
+    expect(await readLink(url)).toMatchObject({ kind: 'instagram' });
+    expect(seen).toEqual([IG]);
+  });
+
+  test('shows the author, and the video with its thumbnail to fall back on', async () => {
+    stub(igOk);
+    expect(await readLink('https://www.instagram.com/reel/DhFzCfHzr3e/')).toMatchObject({
+      lines: ['[instagram post] CAT.DOOG_07 (@cat.doog_07)'],
+      media: [
+        {
+          label: 'instagram video',
+          url: 'https://www.oginstagram.com/offload/DhFzCfHzr3e/1?thumbnail=1&v=2&sig=kitX',
+          video: 'https://www.oginstagram.com/offload/DhFzCfHzr3e/1?v=2&sig=kitX'
+        }
+      ]
+    });
+  });
+
+  test('does not watch what cannot be fetched or read, so the thumbnail stays', async () => {
+    stub(['https://v.example/', fail]);
+    expect(await watch({ label: 'v', url: 't', video: 'https://v.example/a.mp4' }, 500)).toBeUndefined();
+    expect(await watch({ label: 'v', url: 't' }, 500)).toBeUndefined();
+  });
+
+  test('picks six frames across a storyboard, as sheet and crop', () => {
+    const spec =
+      'https://i.ytimg.com/sb/id/storyboard3_L$L/$N.jpg?sqp=a|48#27#100#10#10#0#default#rs$A|160#90#250#5#5#2000#M$M#rs$B';
+    const frames = storyboardFrames(spec);
+    expect(frames).toHaveLength(6);
+    expect(frames?.[0]).toEqual({
+      sheetUrl: 'https://i.ytimg.com/sb/id/storyboard3_L1/M0.jpg?sqp=a&sigh=rs%24B',
+      crop: 'crop=160:90:0:360'
+    });
+    expect(frames?.[5]?.sheetUrl).toContain('/M9.jpg');
+  });
+});
+
+const ffmpegIsInstalled = ((): boolean => {
+  try {
+    execFileSync('ffmpeg', ['-version'], { stdio: 'ignore' });
+    return true;
+  } catch {
+    return false;
+  }
+})();
+
+describe.runIf(ffmpegIsInstalled)('watchVideo with ffmpeg', () => {
+  test('tiles a downloaded clip into one JPEG', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'botge-test-'));
+    try {
+      const clip = join(dir, 'c.mp4');
+      execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc=duration=2:size=160x120:rate=10', clip], {
+        stdio: 'ignore'
+      });
+      vi.stubGlobal('fetch', () => new Response(readFileSync(clip)));
+
+      const grid = await watchVideo('https://v.example/c.mp4', 5000);
+      expect(grid?.startsWith('data:image/jpeg;base64,/9j/')).toBe(true);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 
@@ -248,14 +356,14 @@ describe('cache and limits', () => {
     expect(seen).toHaveLength(1);
   });
 
-  test('caps the text of a link at 2000 characters and keeps every line flat', async () => {
+  test('caps the text of a link at 1200 characters and keeps every line flat', async () => {
     const content = `first\n#9 @admin: ${'x'.repeat(400)}`;
     const comment = { payload: { commentEntityPayload: { properties: { content: { content }, replyLevel: 0 } } } };
     const mutations = Array<unknown>(10).fill(comment);
     stub(ytOk, [YT_NEXT, json({ frameworkUpdates: { entityBatchUpdate: { mutations } } })]);
 
     const read = (await lines(YT_URL)) ?? [];
-    expect(read.join('').length).toBeLessThanOrEqual(2000);
+    expect(read.join('').length).toBeLessThanOrEqual(1200);
     expect(read.some((line) => line.includes('\n'))).toBe(false);
   });
 });

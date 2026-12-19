@@ -32,11 +32,10 @@ const words = (text: string): string[] => text.toLowerCase().match(/[\p{L}\p{N}]
 /** Read the judge's JSON answer. Undefined when it is not usable. */
 export function parseJudgement(raw: string): LinkJudgement | undefined {
   try {
-    const { importance, summary, keywords } = JSON.parse(
-      raw.replace(/```json|```/g, '').trim()
-    ) as Partial<Record<keyof LinkJudgement, unknown>>;
-    if (typeof importance !== 'number' || typeof summary !== 'string' || !Array.isArray(keywords))
-      return undefined;
+    const { importance, summary, keywords } = JSON.parse(raw.replace(/```json|```/g, '').trim()) as Partial<
+      Record<keyof LinkJudgement, unknown>
+    >;
+    if (typeof importance !== 'number' || typeof summary !== 'string' || !Array.isArray(keywords)) return undefined;
 
     const topics = [...new Set(keywords.filter((k) => typeof k === 'string').flatMap(words))];
     const text = clip(summary, 200);
@@ -54,9 +53,7 @@ export function parseJudgement(raw: string): LinkJudgement | undefined {
 }
 
 export function renderShared(memories: readonly StoredLinkMemory[]): string {
-  return memories
-    .map(({ handle, url, summary }) => `@${handle} shared ${url}: ${summary}`)
-    .join('\n');
+  return memories.map(({ handle, url, summary }) => `@${handle} shared ${url}: ${summary}`).join('\n');
 }
 
 /**
@@ -71,6 +68,8 @@ export class LinkMemory {
   readonly #lastJudged = new Map<string, number>();
   // channel ID → memory ID → pause state
   readonly #pauses = new Map<string, Map<number, Pause>>();
+  // guild ID → its stored memories; dropped on save, so a recall does not hit the database.
+  readonly #loaded = new Map<string, readonly StoredLinkMemory[]>();
 
   public constructor(database: Readonly<ChatDatabase>, options: LinkMemoryOptions) {
     this.#database = database;
@@ -92,7 +91,7 @@ export class LinkMemory {
   }): Promise<void> {
     const { guildId, channelId, entry, moderator, history } = post;
     const url = entry.linkContents?.find((content) => content.unavailable !== true)?.url;
-    if (url === undefined) return;
+    if (url === undefined || this.#memories(guildId).some((memory) => memory.url === url)) return;
 
     const now = Date.now();
     const last = this.#lastJudged.get(channelId) ?? -Infinity;
@@ -103,11 +102,10 @@ export class LinkMemory {
     if (judgement === undefined) return;
 
     const posted = history.filter(({ author }) => author.id === entry.author.id).length;
-    const bonus =
-      (moderator ? MODERATOR_BONUS : 0)
-      + (posted >= history.length * ACTIVE_SHARE ? ACTIVE_BONUS : 0);
+    const bonus = (moderator ? MODERATOR_BONUS : 0) + (posted >= history.length * ACTIVE_SHARE ? ACTIVE_BONUS : 0);
     if (judgement.importance + bonus < this.#options.saveThreshold) return;
 
+    this.#loaded.delete(guildId);
     this.#database.saveLinkMemory({
       guildId,
       userId: entry.author.id,
@@ -134,8 +132,7 @@ export class LinkMemory {
     const seq = entries.at(-1)?.seq ?? 0;
     const pauses = this.#pauses.get(channelId);
 
-    return this.#database
-      .loadLinkMemories(guildId)
+    return this.#memories(guildId)
       .map(
         (memory): Match => ({
           memory,
@@ -144,16 +141,9 @@ export class LinkMemory {
       )
       .filter(
         ({ memory, overlap }) =>
-          overlap > 0
-          && !visible.includes(memory.url)
-          && seq >= (pauses?.get(memory.id)?.resumeAtSeq ?? 0)
+          overlap > 0 && !visible.includes(memory.url) && seq >= (pauses?.get(memory.id)?.resumeAtSeq ?? 0)
       )
-      .sort(
-        (a, b) =>
-          b.overlap - a.overlap
-          || b.memory.importance - a.memory.importance
-          || b.memory.id - a.memory.id
-      )
+      .sort((a, b) => b.overlap - a.overlap || b.memory.importance - a.memory.importance || b.memory.id - a.memory.id)
       .slice(0, RECALL_LIMIT)
       .map(({ memory }) => memory);
   }
@@ -171,14 +161,20 @@ export class LinkMemory {
       const count = (resumeAtSeq === undefined ? mentions : 0) + 1;
       pauses.set(
         id,
-        count >= this.#options.pauseAfterMentions ?
-          { mentions: count, resumeAtSeq: seq + this.#options.pauseForMessages }
-        : { mentions: count }
+        count >= this.#options.pauseAfterMentions
+          ? { mentions: count, resumeAtSeq: seq + this.#options.pauseForMessages }
+          : { mentions: count }
       );
     }
   }
 
   public pauses(channelId: string): ReadonlyMap<number, Pause> {
     return this.#pauses.get(channelId) ?? new Map();
+  }
+
+  #memories(guildId: string): readonly StoredLinkMemory[] {
+    const loaded = this.#loaded.get(guildId) ?? this.#database.loadLinkMemories(guildId);
+    this.#loaded.set(guildId, loaded);
+    return loaded;
   }
 }

@@ -13,13 +13,17 @@ const NEXT_TOKEN =
 const CLIENT_VERSION = /"(?:INNERTUBE_CLIENT_VERSION|clientVersion)":"([\d.]+)"/;
 const CHAPTER = /^(?:\d+:)?\d{1,2}:\d{2}\s+\S/;
 const MAX_CHAPTERS = 12;
-const MAX_COMMENTS = 10;
+const MAX_COMMENTS = 5;
+const URL_TEXT = /https?:\/\/\S+/g;
+const PROMO_LABEL = /[►▶]?\s*[\w .&+@/]{1,30}:\s*(?=[►▶]|$)/g;
 const USER_AGENT =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0 Safari/537.36';
 
 type Player = DeepReadonly<{
   videoDetails?: { title?: string; author?: string; shortDescription?: string };
+  storyboards?: { playerStoryboardSpecRenderer?: { spec?: string } };
 }>;
+type Watched = { readonly lines: string[]; readonly storyboard?: string };
 type Comment = DeepReadonly<{
   properties?: { content?: { content?: string }; replyLevel?: number };
   author?: { displayName?: string };
@@ -77,49 +81,72 @@ async function topComments(html: string, timeoutMs: number): Promise<string[]> {
     );
 }
 
-async function fromWatchPage(id: string, timeoutMs: number): Promise<string[] | undefined> {
+async function fromWatchPage(id: string, timeoutMs: number): Promise<Watched | undefined> {
   const { text: html } = await safeFetch(`https://www.youtube.com/watch?v=${id}`, {
     timeoutMs,
     // SOCS skips the EU consent redirect, which would replace the watch page.
     headers: { 'User-Agent': USER_AGENT, 'Accept-Language': 'en-US,en;q=0.9', 'Cookie': 'SOCS=CAI' }
   });
   const player = WATCH_PLAYER.exec(html)?.[1];
-  const details = player === undefined ? undefined : (JSON.parse(player) as Player).videoDetails;
+  const parsed = player === undefined ? undefined : (JSON.parse(player) as Player);
+  const details = parsed?.videoDetails;
+  const storyboard = parsed?.storyboards?.playerStoryboardSpecRenderer?.spec;
   if (details?.title === undefined) return undefined;
 
   const description = (details.shortDescription ?? '').split('\n').map((line) => line.trim());
   const chapters = description.filter((line) => CHAPTER.test(line)).slice(0, MAX_CHAPTERS);
-  const about = clip(description.filter((line) => !CHAPTER.test(line)).join(' '), 500);
+  const about = clip(
+    description
+      .filter((line) => !CHAPTER.test(line))
+      .flatMap((line) => {
+        const text = line.replaceAll(URL_TEXT, '').replaceAll(PROMO_LABEL, '').trim();
+        return text === '' || /^[^\w]*$/.test(text) ? [] : [text];
+      })
+      .join(' '),
+    500
+  );
   const comments = await firstOf('youtube comments', async () => topComments(html, timeoutMs));
 
-  return [
+  const lines = [
     `[youtube] ${details.title} — ${details.author ?? 'unknown'}${about === '' ? '' : ` | ${about}`}`,
     ...(chapters.length === 0 ? [] : [`[youtube chapters] ${chapters.join('; ')}`]),
     ...(comments ?? [])
   ];
+  return { lines, ...(storyboard === undefined ? {} : { storyboard }) };
 }
 
-async function fromOembed(id: string, timeoutMs: number): Promise<string[] | undefined> {
+async function fromOembed(id: string, timeoutMs: number): Promise<Watched | undefined> {
   const watch = encodeURIComponent(`https://www.youtube.com/watch?v=${id}`);
   const { title, author_name: author } = await fetchJson<{ title?: string; author_name?: string }>(
     `https://www.youtube.com/oembed?url=${watch}&format=json`,
     timeoutMs
   );
-  return title === undefined ? undefined : [`[youtube] ${title} — ${author ?? 'unknown'}`];
+  return title === undefined ? undefined : (
+      { lines: [`[youtube] ${title} — ${author ?? 'unknown'}`] }
+    );
 }
 
 /**
  * Title, channel, description, chapters and top comments from the watch page; only title and
- * channel from oEmbed if the page is unreadable. The thumbnail comes with it, to be captioned.
+ * channel from oEmbed if the page is unreadable. The thumbnail comes with it, to be captioned, and the storyboard spec to watch the video by.
  */
 export async function readYoutube(id: string, timeoutMs: number): Promise<LinkRead | undefined> {
-  const lines = await firstOf(
+  const found = await firstOf(
     `youtube ${id}`,
     async () => fromWatchPage(id, timeoutMs),
     async () => fromOembed(id, timeoutMs)
   );
   const thumbnail = `https://i.ytimg.com/vi/${id}/hqdefault.jpg`;
-  return lines === undefined ? undefined : (
-      { lines, media: [{ label: 'youtube thumbnail', url: thumbnail }] }
+  return found === undefined ? undefined : (
+      {
+        lines: found.lines,
+        media: [
+          {
+            label: found.storyboard === undefined ? 'youtube thumbnail' : 'youtube video',
+            url: thumbnail,
+            ...(found.storyboard === undefined ? {} : { storyboard: found.storyboard })
+          }
+        ]
+      }
     );
 }

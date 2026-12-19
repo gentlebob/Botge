@@ -483,9 +483,9 @@
                 },
                 "sites": {
                   "type": "array",
-                  "items": { "enum": ["x", "youtube", "reddit", "web"] },
+                  "items": { "enum": ["x", "youtube", "reddit", "instagram", "web"] },
                   "uniqueItems": true,
-                  "default": ["x", "youtube", "reddit", "web"],
+                  "default": ["x", "youtube", "reddit", "instagram", "web"],
                   "description": "Which kinds of link to read."
                 },
                 "timeoutSeconds": {
