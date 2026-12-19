@@ -6,6 +6,9 @@ import { BaseDatabase } from './base-database.ts';
 const HISTORY_TABLE_NAME = 'chatHistory' as const;
 const CAPTIONS_TABLE_NAME = 'imageCaptions' as const;
 const NICKNAMES_TABLE_NAME = 'nicknames' as const;
+const LINK_MEMORY_TABLE_NAME = 'linkMemory' as const;
+
+const MAX_LINK_MEMORIES_PER_GUILD = 200;
 
 // Captions not used for this long are deleted on startup.
 const CAPTION_RETENTION_MS = 90 * 24 * 60 * 60 * 1000;
@@ -20,6 +23,20 @@ export type StoredNickname = {
   readonly userId: string;
   readonly nickname: string;
 };
+
+// A link worth remembering: who shared it, what it is about, and the words it comes back for.
+export type LinkMemoryRow = {
+  readonly guildId: string;
+  readonly userId: string;
+  readonly handle: string;
+  readonly url: string;
+  readonly summary: string;
+  readonly keywords: readonly string[];
+  readonly importance: number;
+  readonly createdAt: number;
+};
+
+export type StoredLinkMemory = LinkMemoryRow & { readonly id: number };
 
 function isChatEntry(value: unknown): value is ChatEntry {
   if (typeof value !== 'object' || value === null) return false;
@@ -42,8 +59,8 @@ function isChatEntry(value: unknown): value is ChatEntry {
 
 /**
  * State of the AI chat that should survive a restart: each channel's history,
- * image captions (keyed by signature-free URL) and the last known nickname of
- * every user seen.
+ * image captions (keyed by signature-free URL), the last known nickname of
+ * every user seen and the links worth remembering.
  */
 export class ChatDatabase extends BaseDatabase {
   public constructor(filepath: string) {
@@ -67,7 +84,19 @@ export class ChatDatabase extends BaseDatabase {
         userId TEXT NOT NULL,
         nickname TEXT NOT NULL,
         PRIMARY KEY (guildId, userId)
-      ) STRICT;`
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS ${LINK_MEMORY_TABLE_NAME} (
+        id INTEGER PRIMARY KEY,
+        guildId TEXT NOT NULL,
+        userId TEXT NOT NULL,
+        handle TEXT NOT NULL,
+        url TEXT NOT NULL,
+        summary TEXT NOT NULL,
+        keywords TEXT NOT NULL,
+        importance INTEGER NOT NULL,
+        createdAt INTEGER NOT NULL
+      ) STRICT;
+      CREATE INDEX IF NOT EXISTS linkMemoryGuild ON ${LINK_MEMORY_TABLE_NAME} (guildId);`
     );
 
     this.databaseSync
@@ -143,5 +172,35 @@ export class ChatDatabase extends BaseDatabase {
         `INSERT OR REPLACE INTO ${NICKNAMES_TABLE_NAME} (guildId, userId, nickname) VALUES (?, ?, ?)`
       )
       .run(guildId, userId, nickname);
+  }
+
+  /** A guild's remembered links, newest first. */
+  public loadLinkMemories(guildId: string): readonly StoredLinkMemory[] {
+    const rows = this.databaseSync
+      .prepare(`SELECT * FROM ${LINK_MEMORY_TABLE_NAME} WHERE guildId = (?) ORDER BY id DESC`)
+      .all(guildId) as Readonly<Omit<StoredLinkMemory, 'keywords'> & { keywords: string }>[];
+
+    return rows.map((row) => ({ ...row, keywords: JSON.parse(row.keywords) as string[] }));
+  }
+
+  /** Store a link, replacing the guild's earlier row for the same URL, and keep the guild's newest 200. */
+  public saveLinkMemory(memory: LinkMemoryRow): void {
+    const { guildId, userId, handle, url, summary, keywords, importance, createdAt } = memory;
+    this.databaseSync
+      .prepare(`DELETE FROM ${LINK_MEMORY_TABLE_NAME} WHERE guildId = (?) AND url = (?)`)
+      .run(guildId, url);
+    this.databaseSync
+      .prepare(
+        `INSERT INTO ${LINK_MEMORY_TABLE_NAME}
+         (guildId, userId, handle, url, summary, keywords, importance, createdAt)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(guildId, userId, handle, url, summary, JSON.stringify(keywords), importance, createdAt);
+    this.databaseSync
+      .prepare(
+        `DELETE FROM ${LINK_MEMORY_TABLE_NAME} WHERE guildId = (?) AND id NOT IN
+         (SELECT id FROM ${LINK_MEMORY_TABLE_NAME} WHERE guildId = (?) ORDER BY id DESC LIMIT (?))`
+      )
+      .run(guildId, guildId, MAX_LINK_MEMORIES_PER_GUILD);
   }
 }

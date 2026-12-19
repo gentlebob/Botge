@@ -105,8 +105,16 @@ export async function chatMessageCreateHandler(
   //    that came in meanwhile.
   const channelName = 'name' in channel ? channel.name : channelId;
   const context: ChatRequestContext = { openai, userId: message.author.id, channelId };
-  const prompt = (): ChatPrompt => chat.prompt(channelId, message.guild, self);
-  const reply = async (): Promise<string> => withTyping(channel, async () => generateReply(context, prompt()));
+  const prompt = (): ReturnType<ChatService['prompt']> =>
+    chat.prompt(channelId, message.guild, self);
+  // The shared links that went into the reply prompt, to count as brought up once it is sent.
+  let sharedIds: readonly number[] = [];
+  const reply = async (): Promise<string> =>
+    withTyping(channel, async () => {
+      const replyPrompt = prompt();
+      ({ sharedIds } = replyPrompt);
+      return generateReply(context, replyPrompt);
+    });
 
   let replyText: string | undefined;
   try {
@@ -130,6 +138,7 @@ export async function chatMessageCreateHandler(
     console.log(`✅ Sent: "${replyText}"`);
 
     await chat.ingest(sent, false);
+    chat.markMentioned(channelId, sharedIds);
   } catch (error) {
     logError(error, 'Failed to send');
   }

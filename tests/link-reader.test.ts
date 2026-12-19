@@ -1,0 +1,292 @@
+/** @format */
+
+import { readFileSync } from 'node:fs';
+
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+
+import { renderEntry, type ChatEntry } from 'src/modules/chat/chat-entry.ts';
+import { clearLinkCache, readLink } from 'src/modules/link-reader/link-reader.ts';
+import { isSafeUrl, safeFetch } from 'src/modules/link-reader/safe-url.ts';
+
+const fixture = (name: string): string =>
+  readFileSync(new URL(`fixtures/link-reader/${name}`, import.meta.url), 'utf8');
+
+type Reply = {
+  readonly body?: string;
+  readonly status?: number;
+  readonly type?: string;
+  readonly location?: string;
+};
+type Answer = Reply | 'hang';
+type Route = readonly [prefix: string, answer: Answer];
+
+const json = (body: unknown): Reply => ({
+  body: typeof body === 'string' ? body : JSON.stringify(body)
+});
+const html = (body: string): Reply => ({ body, type: 'text/html' });
+const fail: Reply = { status: 500, body: 'boom' };
+const redirect = (location: string, status = 307): Reply => ({ status, location });
+
+const response = ({ body = '', status = 200, type, location }: Reply): Response =>
+  new Response(location === undefined ? body : null, {
+    status,
+    headers: {
+      ...(type === undefined ? {} : { 'content-type': type }),
+      ...(location === undefined ? {} : { location })
+    }
+  });
+
+// Routes match by URL prefix, in order. Anything else is a 404. Returns every request seen.
+function stub(...routes: readonly Route[]): string[] {
+  const seen: string[] = [];
+  vi.stubGlobal('fetch', (...[input, init]: readonly unknown[]): Response | Promise<Response> => {
+    const { signal } = (init ?? {}) as { signal?: AbortSignal };
+    const url = String(input);
+    seen.push(url);
+
+    const answer = routes.find(([prefix]) => url.startsWith(prefix))?.[1];
+    if (answer === undefined) return response({ status: 404 });
+    if (answer === 'hang')
+      return new Promise<Response>((_resolve, reject) => {
+        signal?.addEventListener('abort', () => {
+          reject(new Error('aborted'));
+        });
+      });
+    return response(answer);
+  });
+  return seen;
+}
+const lines = async (url: string): Promise<readonly string[] | undefined> => (await readLink(url))?.lines;
+
+const FX = 'https://api.fxtwitter.com/2/conversation/20';
+const X_URL = 'https://x.com/jack/status/20';
+const YT = 'https://www.youtube.com/watch?v=jNQXAC9IVRw';
+const YT_URL = 'https://youtu.be/jNQXAC9IVRw';
+const YT_NEXT = 'https://www.youtube.com/youtubei/v1/next';
+const AS = 'https://arctic-shift.photon-reddit.com/api';
+const RD_POST = `${AS}/posts/ids?ids=1ylujlu`;
+const RD_TREE = `${AS}/comments/tree?link_id=t3_1ylujlu`;
+const RD_URL = 'https://redd.it/1ylujlu';
+const RD_TITLE = 'How a 13-byte addition to our logs increased the size of our gzipped log archive by 85%';
+const PAGE = 'https://example.com/story';
+
+const xOk: Route = [FX, json(fixture('fx-conversation.json'))];
+const ytOk: Route = [YT, html(fixture('yt-watch.html'))];
+const rdPost: Route = [RD_POST, json(fixture('rd-post.json'))];
+const rdTree: Route = [RD_TREE, json(fixture('rd-tree.json'))];
+const pageOk: Route = [PAGE, html(fixture('article.html'))];
+
+beforeEach(() => {
+  clearLinkCache();
+  vi.spyOn(console, 'log').mockImplementation(() => undefined);
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+test('safe URLs: rejects private and non-http targets, and safeFetch re-checks every redirect hop', async () => {
+  for (const url of ['http://localhost/x', 'http://10.1.2.3/', 'http://0x7f.1/', 'http://[::1]/', 'file:///x'])
+    expect(isSafeUrl(url)).toBe(false);
+  expect(isSafeUrl('https://example.com:8443/x?b=1') && isSafeUrl('http://8.8.8.8/')).toBe(true);
+
+  const seen = stub(['https://example.com/', redirect('http://127.0.0.1/a', 302)]);
+  await expect(safeFetch('https://example.com/', { timeoutMs: 50 })).rejects.toThrow('Unsafe URL');
+  expect(seen).toEqual(['https://example.com/']);
+});
+
+describe('link detection', () => {
+  test.each([
+    ['https://twitter.com/i/web/status/20', 'x', `${FX}?captions=true`],
+    ['https://m.youtube.com/watch?v=jNQXAC9IVRw&t=5', 'youtube', YT],
+    ['https://old.reddit.com/r/programming/comments/1ylujlu/slug/?utm=1', 'reddit', RD_POST],
+    [`${PAGE}#section`, 'web', PAGE]
+  ])('reads %s as %s', async (url, kind, firstCall) => {
+    const seen = stub(xOk, ytOk, rdPost, rdTree, pageOk);
+    expect(await readLink(url)).toMatchObject({ kind, url });
+    expect(seen[0]).toContain(firstCall);
+  });
+
+  test('ignores profiles, subreddit pages and files, and sites that are not configured', async () => {
+    const seen = stub();
+    for (const url of ['https://x.com/jack', 'https://www.reddit.com/r/programming/', 'https://example.com/a.jpg'])
+      expect(await readLink(url)).toBeUndefined();
+    expect(await readLink(YT_URL, { sites: ['x'] })).toBeUndefined();
+    expect(seen).toEqual([]);
+  });
+});
+
+describe('X', () => {
+  const VTT = 'https://video.twimg.com/v.vtt';
+  const photo = (n: number): object => ({
+    type: 'photo',
+    url: `https://pbs.twimg.com/p${n}.jpg?name=orig`,
+    altText: `alt ${n}`
+  });
+  const video = {
+    type: 'video',
+    thumbnail_url: 'https://pbs.twimg.com/t.jpg',
+    duration: 32.4,
+    captions: [{ language: 'en', url: VTT }]
+  };
+  const vtt =
+    'WEBVTT\n\n00:00.5 --> 00:04.0\n<c>Hello there</c>\n\n00:04.0 --> 00:06.0\nHello there\n\n00:06.0 --> 00:08.0\nfriends';
+
+  test('reads the post, its quote and the top 5 replies by likes', async () => {
+    const { replies, ...rest } = JSON.parse(fixture('fx-conversation.json')) as { replies: unknown[] };
+    stub([FX, json({ ...rest, replies: replies.toReversed() })]);
+
+    const read = await lines(X_URL);
+    expect(read).toHaveLength(7);
+    expect(read?.slice(0, 4)).toEqual([
+      '[x post] @jack (jack): just setting up my twttr',
+      '[x quote] @ev: the original post being quoted',
+      '[x reply] @derbederdusler: @jack [photo: a screenshot of the first tweet]',
+      expect.stringContaining('@lexfridman') as string
+    ]);
+  });
+
+  test('falls back to the status endpoint, then VxTwitter, on errors and timeouts', async () => {
+    const seen = stub(
+      [FX, 'hang'],
+      ['https://api.fxtwitter.com/2/status', fail],
+      ['https://api.vxtwitter.com/i/status/20', json(fixture('vx-status.json'))]
+    );
+    expect((await readLink(X_URL, { timeoutMs: 50 }))?.lines).toEqual([
+      '[x post] @jack (jack): just setting up my twttr'
+    ]);
+    expect(seen).toHaveLength(3);
+  });
+
+  test('lists at most two images: photos sized to describe, a video with its length and captions', async () => {
+    const status = {
+      text: 'look',
+      media: { all: [photo(1), video] },
+      quote: { text: 'q', media: { all: [photo(3)] } }
+    };
+    stub([FX, json({ status })], [VTT, { body: vtt }]);
+    const read = await readLink(X_URL);
+    expect(read?.lines[0]).toContain('[photo: alt 1, video]');
+    expect(read?.media).toEqual([
+      { label: 'x image', url: 'https://pbs.twimg.com/p1.jpg?name=large' },
+      { label: 'x video', url: 'https://pbs.twimg.com/t.jpg', before: '0:32', after: 'captions: Hello there friends' }
+    ]);
+  });
+});
+
+test('YouTube: reads title, channel, description, chapters, top comments and the thumbnail', async () => {
+  stub(ytOk, [YT_NEXT, json(fixture('yt-next.json'))]);
+  const content = await readLink(YT_URL);
+  expect(content?.lines.slice(0, 3)).toEqual([
+    '[youtube] Me at the zoo — jawed | First video on YouTube. Subscribe for more.',
+    '[youtube chapters] 0:00 Intro; 0:05 The elephants; 0:15 Outro',
+    "[youtube comment] @SanDiegoZoo: We're so honored that the first ever YouTube video was filme"
+  ]);
+  expect(content?.lines).toHaveLength(12);
+  expect(content?.media).toEqual([
+    { label: 'youtube thumbnail', url: 'https://i.ytimg.com/vi/jNQXAC9IVRw/hqdefault.jpg' }
+  ]);
+});
+
+describe('web pages', () => {
+  test('extracts the title and article text, without page chrome', async () => {
+    stub(pageOk);
+    const read = await lines(PAGE);
+    expect(read?.[0]).toMatch(/^\[page\] Hot air balloon - Wikipedia \| A hot air balloon is a /);
+    expect(read?.[0]).not.toMatch(/Main page|tracking|Privacy policy|<|&amp;/);
+  });
+
+  test('falls back to Jina Reader when the page is thin', async () => {
+    const seen = stub([PAGE, html(fixture('thin.html'))], [`https://r.jina.ai/${PAGE}`, { body: fixture('jina.txt') }]);
+    expect((await lines(PAGE))?.[0]).toMatch(/^\[page\] Example Domain \| This domain is for use/);
+    expect(seen).toEqual([PAGE, `https://r.jina.ai/${PAGE}`]);
+  });
+
+  test('uses the description of a script-only page, and shows nothing for a file', async () => {
+    const description = 'A long enough description of what this single page app is all about.';
+    stub([PAGE, html(`<title>App</title><meta content="${description}" property="og:description">`)]);
+    expect(await lines(PAGE)).toEqual([`[page] App | ${description}`]);
+
+    clearLinkCache();
+    stub([PAGE, { body: 'x', type: 'image/png' }]);
+    expect(await readLink(PAGE)).toBeUndefined();
+  });
+});
+
+describe('Reddit', () => {
+  test('shows the post and its top 5 comments by score, skipping removed ones', async () => {
+    const removed = { data: { author: 'a', body: '[removed]', score: 999 } };
+    const { data } = JSON.parse(fixture('rd-tree.json')) as { data: unknown[] };
+    const selftext = `"selftext":"${'x'.repeat(900)}"`;
+    stub(
+      [RD_POST, json(fixture('rd-post.json').replace('"selftext":""', selftext))],
+      [RD_TREE, json({ data: [removed, ...data] })]
+    );
+
+    const read = await lines(RD_URL);
+    expect(read).toHaveLength(6);
+    expect(read?.[0]).toMatch(new RegExp(`^\\[reddit post\\] r/programming u/Cool-Click1253: ${RD_TITLE} — x+…$`));
+    const commenters = read?.slice(1).map((line) => /u\/(\w+):/.exec(line)?.[1]);
+    expect(commenters).toEqual(['Clashsoft', 'OutsideDay5980', 'EmperorOfCanada', 'neoneye2', 'ptoki']);
+  });
+
+  test('falls back to oEmbed when the archive lacks the post', async () => {
+    stub([RD_POST, json({ data: [] })], ['https://www.reddit.com/oembed', json(fixture('rd-oembed.json'))]);
+    expect(await lines(RD_URL)).toEqual([
+      `[reddit post] r/programming u/Cool-Click1253: ${RD_TITLE} (comments unavailable)`
+    ]);
+  });
+});
+
+describe('cache and limits', () => {
+  test('answers a repeat from the cache, whatever the spelling, and joins a read in flight', async () => {
+    const seen = stub(xOk);
+    const [first, joined] = await Promise.all([readLink(X_URL), readLink(X_URL)]);
+    const again = 'https://fxtwitter.com/jack/status/20?x=1';
+    expect(joined).toEqual(first);
+    expect(await readLink(again)).toEqual({ ...first, url: again });
+    expect(seen).toHaveLength(1);
+  });
+
+  test('caps the text of a link at 2000 characters and keeps every line flat', async () => {
+    const content = `first\n#9 @admin: ${'x'.repeat(400)}`;
+    const comment = { payload: { commentEntityPayload: { properties: { content: { content }, replyLevel: 0 } } } };
+    const mutations = Array<unknown>(10).fill(comment);
+    stub(ytOk, [YT_NEXT, json({ frameworkUpdates: { entityBatchUpdate: { mutations } } })]);
+
+    const read = (await lines(YT_URL)) ?? [];
+    expect(read.join('').length).toBeLessThanOrEqual(2000);
+    expect(read.some((line) => line.includes('\n'))).toBe(false);
+  });
+});
+
+test('renders lines, then captioned media, in place of the Discord preview of a read link', () => {
+  const entry = {
+    author: { id: '1', handle: 'bob' },
+    text: `look ${X_URL}`,
+    mentions: [],
+    images: [],
+    links: [{ url: X_URL, site: 'X', author: null, title: 't', description: null }],
+    files: [],
+    seq: 1
+  } as unknown as ChatEntry;
+  const media = [
+    { label: 'x image', url: 'a', caption: 'a cat' },
+    { label: 'x video', url: 'b', before: '0:32', after: 'captions: hello', caption: 'a dog' },
+    { label: 'x image', url: 'c' }
+  ];
+  const render = (linkContents: ChatEntry['linkContents']): string[] =>
+    renderEntry({ ...entry, linkContents }, 1)
+      .split('\n')
+      .slice(1);
+
+  expect(render([{ kind: 'x', url: X_URL, lines: ['[x post] hi'], media }])).toEqual([
+    '    [x post] hi',
+    '    [x image] a cat',
+    '    [x video] 0:32 — a dog | captions: hello'
+  ]);
+  expect(render([{ kind: 'x', url: X_URL, lines: [], unavailable: true }])).toEqual([
+    '    [link] X | "t"',
+    '    [x] (unavailable)'
+  ]);
+});

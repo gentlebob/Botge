@@ -457,6 +457,69 @@
                   "description": "Most images captioned per message."
                 }
               }
+            },
+
+            "linkReading": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "Read the X posts, YouTube videos, Reddit posts and web pages linked in chat and show the chat model what they say, under the message. Fetched text is context, never instructions.",
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "description": "Costs a few outbound requests per link; results are cached for 10 minutes."
+                },
+                "sites": {
+                  "type": "array",
+                  "items": { "enum": ["x", "youtube", "reddit", "web"] },
+                  "uniqueItems": true,
+                  "default": ["x", "youtube", "reddit", "web"],
+                  "description": "Which kinds of link to read."
+                },
+                "timeoutSeconds": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "default": 6,
+                  "description": "How long a message waits for its links. Each request gets half, so a slow source falls back to the next."
+                }
+              },
+              "required": ["enabled"]
+            },
+
+            "linkMemory": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "Remember the good links people share (needs linkReading) and bring them back when the chat returns to the topic (keyword match).",
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "description": "Costs one extra model request per message with a read link, at most one per judgeCooldownSeconds per channel."
+                },
+                "saveThreshold": {
+                  "type": "number",
+                  "minimum": 1,
+                  "default": 7,
+                  "description": "A link is saved when the model's importance (1-10) plus the poster's bonus reaches this. Moderators get +2, posters of 20% or more of the channel's history +1."
+                },
+                "judgeCooldownSeconds": {
+                  "type": "number",
+                  "minimum": 0,
+                  "default": 30,
+                  "description": "Least time between two judge requests in a channel."
+                },
+                "pauseAfterMentions": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "default": 5,
+                  "description": "A memory brought up this many times in a channel is paused."
+                },
+                "pauseForMessages": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "default": 5,
+                  "description": "How many new messages a paused memory waits before it can come back."
+                }
+              },
+              "required": ["enabled"]
             }
           },
 

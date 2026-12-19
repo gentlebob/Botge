@@ -5,6 +5,8 @@ import type OpenAI from 'openai';
 import type { Hit, RecordAny } from 'meilisearch';
 import type { DeepLClient } from 'deepl-node';
 
+import type { LinkSite } from './modules/link-reader/link-reader.ts';
+
 import type {
   SlashCommandOptionsOnlyBuilder,
   SlashCommandStringOption,
@@ -113,6 +115,26 @@ export type LlmChatImageCaptions = {
   readonly maxPerMessage: number;
 };
 
+// An opt-in feature: its settings exist only when it is enabled.
+export type Feature<T> = { readonly enabled: false } | (T & { readonly enabled: true });
+type FeatureJson<T> = Partial<T> & { readonly enabled: boolean };
+
+export type LlmChatLinkReadingSettings = {
+  readonly sites: readonly LinkSite[];
+  // How long a message waits for its links; each request gets half, so a slow source falls back.
+  readonly timeoutSeconds: number;
+};
+
+export type LlmChatLinkMemorySettings = {
+  // Importance (1-10) plus the poster's bonus must reach this to save a link.
+  readonly saveThreshold: number;
+  // Least time between two judge calls in a channel.
+  readonly judgeCooldownSeconds: number;
+  // A memory brought up this often in a channel is paused until this many messages came in.
+  readonly pauseAfterMentions: number;
+  readonly pauseForMessages: number;
+};
+
 type LlmChatSettings = {
   readonly enabled: true;
   readonly botName: string;
@@ -124,6 +146,8 @@ export type LlmChatEnabledConfig = LlmEndpointConfig
   & LlmChatSettings & {
     readonly behavior: LlmChatBehavior;
     readonly imageCaptions: LlmChatImageCaptions;
+    readonly linkReading: Feature<LlmChatLinkReadingSettings>;
+    readonly linkMemory: Feature<LlmChatLinkMemorySettings>;
     // Merged over options when generating the reply (not when scoring).
     readonly replyOptions: LlmRequestOptions;
     readonly systemPrompts: {
@@ -144,6 +168,8 @@ export type LlmChatConfigJson =
         readonly imageCaptions?: Partial<Omit<LlmChatImageCaptions, 'prompt'>> & {
           readonly prompt?: readonly string[];
         };
+        readonly linkReading?: FeatureJson<LlmChatLinkReadingSettings>;
+        readonly linkMemory?: FeatureJson<LlmChatLinkMemorySettings>;
         readonly replyOptions?: LlmRequestOptions;
         readonly systemPrompts: {
           readonly scoreReplyOpportunity: readonly string[];

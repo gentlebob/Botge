@@ -102,7 +102,22 @@ const cSpellSettings: Readonly<CSpellSettings> = defineConfig({
     'tsdoc',
     'vitest',
     'nvmrc',
-    'syft'
+    'syft',
+
+    // Link reading (X/YouTube/Reddit mirrors and APIs)
+    'fxtwitter',
+    'vxtwitter',
+    'fixvx',
+    'innertube',
+    'youtubei',
+    'webvtt',
+    'socs',
+    'jina',
+    'photon',
+    'oembed',
+    'hqdefault',
+    'selftext',
+    'subreddit'
   ],
   ignoreWords: [
     // ? Ge - rename later

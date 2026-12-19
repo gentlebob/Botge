@@ -1,8 +1,9 @@
 /** @format */
 
-import type { Guild, Message } from 'discord.js';
+import { PermissionFlagsBits, type Guild, type Message } from 'discord.js';
 
 import type { ChatDatabase } from '../../database/chat-database.ts';
+import type { ChatPrompt } from '../../api/chat.ts';
 import type { ImageCaptioner } from '../../api/image-captioner.ts';
 import {
   renderHistory,
@@ -12,7 +13,16 @@ import {
   type ChatImage
 } from './chat-entry.ts';
 import { ChatHistory, type HistoryWatermarks } from './chat-history.ts';
-import { draftFromMessage, embedCount, expectedEmbedCount } from './message-to-entry.ts';
+import { LinkMemory, renderShared, type LinkMemoryOptions, type Pause } from './link-memory.ts';
+import type { LinkContent } from '../link-reader/link-reader.ts';
+import { logError } from '../../utils/public/log-error.ts';
+import {
+  draftFromMessage,
+  embeddableUrls,
+  embedCount,
+  expectedEmbedCount,
+  imageCacheKey
+} from './message-to-entry.ts';
 
 export type ChatServiceOptions = {
   readonly watermarks: () => HistoryWatermarks;
@@ -22,7 +32,15 @@ export type ChatServiceOptions = {
   // are filled in once they arrive.
   readonly captionWaitMs: number;
   readonly maxImagesPerMessage: number;
+  // Undefined when link reading is off. A message waits up to `waitMs` for what its links say.
+  readonly linkReading?:
+    | { readonly read: (url: string) => Promise<LinkContent | undefined>; readonly waitMs: number }
+    | undefined;
+  // Undefined when link memory is off.
+  readonly linkMemory?: LinkMemoryOptions | undefined;
 };
+
+const MAX_LINKS_PER_MESSAGE = 3;
 
 // The fields of an entry that come from the message itself, and change when it's edited.
 type MessageContent = Pick<ChatEntryDraft, 'text' | 'mentions' | 'images' | 'links' | 'files'>;
@@ -31,6 +49,10 @@ function contentOf(entry: MessageContent): string {
   const { text, mentions, images, links, files } = entry;
   return JSON.stringify({ text, mentions, images, links, files });
 }
+
+// Whether the link sits inside a ||spoiler||.
+const isSpoilered = (text: string, url: string): boolean =>
+  (text.match(/\|\|.+?\|\|/gs) ?? []).some((spoiler) => spoiler.includes(url));
 
 async function withTimeout<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T> {
   let timer: NodeJS.Timeout | undefined = undefined;
@@ -62,6 +84,9 @@ export class ChatService {
   readonly #database: Readonly<ChatDatabase>;
   readonly #captioner: Readonly<ImageCaptioner> | undefined;
   readonly #options: ChatServiceOptions;
+  readonly #linkMemory: LinkMemory | undefined;
+  // Judging a link runs after the message is added, so it never delays a reply.
+  readonly #background = new Set<Promise<void>>();
 
   // channel ID → the last append queued in that channel
   readonly #queues = new Map<string, Promise<unknown>>();
@@ -79,6 +104,8 @@ export class ChatService {
     this.#captioner = captioner;
     this.#options = options;
     this.#history = new ChatHistory(database, options.watermarks);
+    this.#linkMemory =
+      options.linkMemory === undefined ? undefined : new LinkMemory(database, options.linkMemory);
 
     for (const { guildId, userId, nickname } of database.loadNicknames())
       this.#nicknames.set(`${guildId}:${userId}`, nickname);
@@ -107,7 +134,24 @@ export class ChatService {
 
     // Embeds or edits may have come in while the message waited in the queue.
     this.refresh(message);
+    // Administrators pass has() too.
+    const moderator = message.member?.permissions.has(PermissionFlagsBits.ManageMessages) === true;
+    this.#remember(message.guildId, channelId, entry, moderator);
     return entry;
+  }
+
+  /** Resolves once the background work of the messages added so far is done. */
+  public async idle(): Promise<void> {
+    await Promise.all(this.#background);
+  }
+
+  /** Note that the memories `ids` went into a reply that was sent in the channel. */
+  public markMentioned(channelId: string, ids: readonly number[]): void {
+    this.#linkMemory?.mentioned(channelId, ids, this.#history.entries(channelId).at(-1)?.seq ?? 0);
+  }
+
+  public linkMemoryPauses(channelId: string): ReadonlyMap<number, Pause> {
+    return this.#linkMemory?.pauses(channelId) ?? new Map();
   }
 
   /**
@@ -143,21 +187,42 @@ export class ChatService {
    * The prompt text of a channel: its rendered history, and the name to call
    * each person in it by.
    *
+   * Also the earlier shared links that fit the talk, and their memory IDs.
+   *
    * @param self - The bot's own user ID and the name it goes by.
    */
   public prompt(
     channelId: string,
     guild: Readonly<Guild> | null,
     self: { readonly id: string; readonly name: string }
-  ): { readonly history: string; readonly participants: string } {
+  ): ChatPrompt & { readonly sharedIds: readonly number[] } {
     const entries = this.#history.entries(channelId);
+    const history = renderHistory(entries);
+    const memories =
+      guild === null ? [] : (this.#linkMemory?.recall(guild.id, channelId, entries, history) ?? []);
 
     return {
-      history: renderHistory(entries),
+      history,
       participants: renderParticipants(entries, (userId) =>
         userId === self.id ? `${self.name} (you)` : this.#nickname(guild, userId)
-      )
+      ),
+      shared: renderShared(memories),
+      sharedIds: memories.map(({ id }) => id)
     };
+  }
+
+  #remember(guildId: string | null, channelId: string, entry: ChatEntry, moderator: boolean): void {
+    if (this.#linkMemory === undefined || guildId === null) return;
+
+    const task: Promise<void> = this.#linkMemory
+      .consider({ guildId, channelId, entry, moderator, history: this.#history.entries(channelId) })
+      .catch((error: unknown) => {
+        logError(error, 'Remembering a shared link failed:');
+      })
+      .finally(() => {
+        this.#background.delete(task);
+      });
+    this.#background.add(task);
   }
 
   async #enqueue<T>(channelId: string, task: () => Promise<T>): Promise<T> {
@@ -174,16 +239,60 @@ export class ChatService {
     if (waitForLinkPreviews) await this.#waitForEmbeds(message);
 
     const draft = draftFromMessage(message, this.#options.maxImagesPerMessage);
-    const images = await Promise.all(
-      draft.images.map(async (image) => {
-        const caption = this.#captionInBackground(message.channelId, message, image);
-        return caption === undefined ? image : (
-            { ...image, caption: await withTimeout(caption, this.#options.captionWaitMs, null) }
-          );
+    const [images, linkContents] = await Promise.all([
+      Promise.all(
+        draft.images.map(async (image) => {
+          const caption = this.#captionInBackground(message.channelId, message, image);
+          return caption === undefined ? image : (
+              { ...image, caption: await withTimeout(caption, this.#options.captionWaitMs, null) }
+            );
+        })
+      ),
+      // The bot's own messages are added right away, so their links are not read.
+      waitForLinkPreviews ? this.#readLinks(draft.text, message.author.id) : []
+    ]);
+
+    return { ...draft, images, ...(linkContents.length > 0 ? { linkContents } : {}) };
+  }
+
+  // Each link gets the one `waitMs` budget for reading it and captioning its images.
+  async #readLinks(text: string, userId: string): Promise<readonly LinkContent[]> {
+    const reading = this.#options.linkReading;
+    if (reading === undefined) return [];
+
+    const deadline = Date.now() + reading.waitMs;
+    const urls = embeddableUrls(text).slice(0, MAX_LINKS_PER_MESSAGE);
+    const contents = await Promise.all(
+      urls.map(async (url) => {
+        const content = await withTimeout(reading.read(url), reading.waitMs, undefined);
+        return content === undefined || isSpoilered(text, url) ?
+            content
+          : this.#captionMedia(content, userId, deadline);
       })
     );
+    return contents.filter((content) => content !== undefined);
+  }
 
-    return { ...draft, images };
+  // Images a link shows. A caption that is late or fails leaves the link's own text as it was.
+  async #captionMedia(
+    content: LinkContent,
+    userId: string,
+    deadline: number
+  ): Promise<LinkContent> {
+    const captioner = this.#captioner;
+    if (captioner === undefined || content.media === undefined) return content;
+
+    const media = await Promise.all(
+      content.media.map(async (item) => {
+        const caption = await withTimeout(
+          captioner.caption({ key: imageCacheKey(item.url), url: item.url }, userId),
+          Math.max(0, deadline - Date.now()),
+          null
+        );
+        return caption === null ? item : { ...item, caption };
+      })
+    );
+    return { ...content, media };
   }
 
   /**
