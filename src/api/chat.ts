@@ -164,7 +164,7 @@ export async function generateReply(
   prompt: ChatPrompt
 ): Promise<string> {
   const { botName, systemPrompts, replyOptions } = chatConfig();
-  const taskPrompt = `[Instructions]\n${FORMAT_NOTE}\n\n${systemPrompts.generateReply}\n\nWrite your reply to the last message in [Recent chat] as ${botName}. Call people by their name from [Participants], never by @handle. One short message only, without a "#id @handle:" prefix.`;
+  const taskPrompt = `[Instructions]\n${FORMAT_NOTE}\n\n${systemPrompts.generateReply}\n\nWrite your reply to the last message in [Recent chat] as ${botName}. Call people by their name from [Participants], never by @handle. Don't reuse a joke, callback or catchphrase from your own recent messages; find a new angle. One short sentence of at most 20 words, not a chain of clauses, without a "#id @handle:" prefix.`;
 
   return await sendChatPrompt(context, prompt, taskPrompt, replyOptions);
 }
