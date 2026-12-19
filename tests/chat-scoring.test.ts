@@ -29,18 +29,40 @@ beforeEach(() => {
 });
 
 describe('scoreReplyOpportunity', () => {
-  const score = async (answer: string): ReturnType<typeof scoreReplyOpportunity> => {
+  const score = async (
+    answer: string,
+    allowed?: string[]
+  ): ReturnType<typeof scoreReplyOpportunity> => {
     requestLlmMock.mockResolvedValue({ text: answer });
-    return scoreReplyOpportunity(context, prompt);
+    return scoreReplyOpportunity(context, prompt, allowed);
   };
+
+  test('offers the allowed reactions only when there are some', async () => {
+    await score('{}', [':om2:', '👀']);
+    expect(sentContent()).toContain('"react" to one of [:om2:, 👀]');
+    expect(sentContent()).toContain("how the last message and the group's reaction to it feel");
+
+    await score('{}');
+    expect(sentContent()).not.toContain('"react"');
+    expect(sentContent()).toMatch(
+      /\n\nShould Botge reply to \[Recent chat\]\? Respond with JSON only\.$/
+    );
+  });
 
   test.each([
     [
       '{"score": 7, "should_reply": true, "reason": "good"}',
-      { score: 7, shouldReply: true, reason: 'good' }
+      { score: 7, shouldReply: true, reason: 'good', react: null }
     ],
-    ['```json\n{"score": 3}\n```', { score: 3, shouldReply: false, reason: '' }],
-    ['not json', { score: 0, shouldReply: false, reason: 'parse error' }]
+    [
+      '{"score": 1, "react": "not an emoji"}',
+      { score: 1, shouldReply: false, reason: '', react: 'not an emoji' }
+    ],
+    [
+      '```json\n{"score": 3, "react": "😂"}\n```',
+      { score: 3, shouldReply: false, reason: '', react: '😂' }
+    ],
+    ['not json', { score: 0, shouldReply: false, reason: 'parse error', react: null }]
   ] as const)('parses %j', async (answer, expected) => {
     expect(await score(answer)).toEqual(expected);
   });

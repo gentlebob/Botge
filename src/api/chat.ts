@@ -6,16 +6,19 @@ import { parseJudgement, type LinkJudgement } from '../modules/chat/link-memory.
 import { updateCalibration } from '../modules/chat/tokens.ts';
 import type { LlmChatEnabledConfig, LlmRequestOptions, ReadonlyOpenAI } from '../types.ts';
 
-type ScoreReplyOpportunityResult = {
+export type ScoreReplyOpportunityResult = {
   readonly score: number;
   readonly shouldReply: boolean;
   readonly reason: string;
+  // Unvalidated; see resolveReaction.
+  readonly react: unknown;
 };
 
 type ScoreReplyOpportunityResponse = {
   readonly score?: number;
   readonly should_reply?: boolean;
   readonly reason?: string;
+  readonly react?: unknown;
 };
 
 /**
@@ -104,15 +107,23 @@ async function sendChatPrompt(
 }
 
 /**
- * Ask the model to score whether a reply opportunity exists.
- * Returns an object with shouldReply, reason, and score fields.
+ * Ask the model to score whether a reply opportunity exists, and which reaction fits better
+ * than silence.
+ * Returns an object with shouldReply, reason, score and react fields.
+ *
+ * @param allowedReactions - The reactions to offer; empty turns reactions off.
  */
 export async function scoreReplyOpportunity(
   context: ChatRequestContext,
-  prompt: ChatPrompt
+  prompt: ChatPrompt,
+  allowedReactions: readonly string[] = []
 ): Promise<ScoreReplyOpportunityResult> {
   const { botName, systemPrompts } = chatConfig();
-  const taskPrompt = `[Instructions]\n${FORMAT_NOTE}\n\n${systemPrompts.scoreReplyOpportunity}\n\nShould ${botName} reply to [Recent chat]? Respond with JSON only.`;
+  const reactNote =
+    allowedReactions.length > 0 ?
+      ` If you will not reply, you may set "react" to one of [${allowedReactions.join(', ')}], else null. Prefer the :custom: emoji over the standard ones, and pick the one that fits how the last message and the group's reaction to it feel, e.g. a cringe post the group is enjoying gets :peepoCute:.`
+    : '';
+  const taskPrompt = `[Instructions]\n${FORMAT_NOTE}\n\n${systemPrompts.scoreReplyOpportunity}\n\nShould ${botName} reply to [Recent chat]? Respond with JSON only.${reactNote}`;
   const raw = await sendChatPrompt(context, prompt, taskPrompt);
 
   try {
@@ -122,12 +133,13 @@ export async function scoreReplyOpportunity(
     return {
       score: parsed.score ?? 0,
       shouldReply: parsed.should_reply === true,
-      reason: parsed.reason ?? ''
+      reason: parsed.reason ?? '',
+      react: parsed.react ?? null
     };
   } catch {
     console.warn('⚠️  Failed to parse scoring JSON:', raw);
 
-    return { score: 0, shouldReply: false, reason: 'parse error' };
+    return { score: 0, shouldReply: false, reason: 'parse error', react: null };
   }
 }
 

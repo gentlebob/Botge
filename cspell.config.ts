@@ -117,7 +117,9 @@ const cSpellSettings: Readonly<CSpellSettings> = defineConfig({
     'oembed',
     'hqdefault',
     'selftext',
-    'subreddit'
+    'subreddit',
+    'peepocute',
+    'catsigh'
   ],
   ignoreWords: [
     // ? Ge - rename later

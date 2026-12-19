@@ -11,7 +11,8 @@ import type {
   LlmChatConfig,
   LlmChatConfigJson,
   LlmChatLinkMemorySettings,
-  LlmChatLinkReadingSettings
+  LlmChatLinkReadingSettings,
+  LlmChatReactionsSettings
 } from '../../types.ts';
 
 const DEFAULT_ENDPOINT_CONFIG: LlmEndpointConfig = {
@@ -114,6 +115,10 @@ function loadChatConfig(chat: LlmChatConfigJson | undefined): LlmChatConfig {
     linkMemory: feature<LlmChatLinkMemorySettings>(
       { saveThreshold: 7, judgeCooldownSeconds: 30, pauseAfterMentions: 5, pauseForMessages: 5 },
       chat.linkMemory
+    ),
+    reactions: feature<LlmChatReactionsSettings>(
+      { emojis: ['👀', '😂'], customEmojis: [], cooldownSeconds: 120, chance: 0.5 },
+      chat.reactions
     ),
     replyOptions: chat.replyOptions ?? {},
     activeChatChannels: chat.activeChatChannels,

@@ -376,6 +376,19 @@
                   "default": 3,
 
                   "description": "How long a message with links waits for Discord to embed them before it is added to the history. Embeds that arrive later still update the stored message."
+                },
+
+                "repeatThreshold": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1,
+                  "description": "Unset: no check. Word-trigram similarity to the bot's last 10 messages in the channel at or above which a reply is a repeat: regenerated once, then dropped. 0.6 is a good start."
+                },
+
+                "maxReplyChars": {
+                  "type": "integer",
+                  "minimum": 20,
+                  "description": "Unset: replies are sent as generated. Longer replies are cut at a word boundary with '…'."
                 }
               },
 
@@ -517,6 +530,44 @@
                   "minimum": 0,
                   "default": 5,
                   "description": "How many new messages a paused memory waits before it can come back."
+                }
+              },
+              "required": ["enabled"]
+            },
+
+            "reactions": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "React with an emoji instead of replying, when the scoring call picks one. No extra request. A message with a read link (see linkReading) gets a reaction, never a reply, unless it mentions the bot.",
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "description": "Third-party emotes (7TV/BTTV/FFZ) cannot be used as reactions."
+                },
+                "emojis": {
+                  "type": "array",
+                  "items": { "type": "string" },
+                  "default": ["👀", "😂"],
+                  "description": "Standard (unicode) emoji offered to the model."
+                },
+                "customEmojis": {
+                  "type": "array",
+                  "items": { "type": "string" },
+                  "default": [],
+                  "description": "Names of the server's custom emoji offered to the model; names the server lacks are skipped and logged once."
+                },
+                "cooldownSeconds": {
+                  "type": "number",
+                  "minimum": 0,
+                  "default": 120,
+                  "description": "Least seconds between two reactions in a channel."
+                },
+                "chance": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1,
+                  "default": 0.5,
+                  "description": "Chance a valid suggestion, once past the cooldown, is acted on."
                 }
               },
               "required": ["enabled"]

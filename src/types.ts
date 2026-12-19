@@ -102,6 +102,10 @@ type LlmChatBehavior = {
   readonly evaluationChance: number;
   readonly cooldownSeconds: number;
   readonly linkPreviewWaitSeconds: number;
+  // Similarity to the bot's own recent messages at or above which a reply is a repeat; unset = no check.
+  readonly repeatThreshold?: number;
+  // Replies are cut to this many characters; unset = sent as generated.
+  readonly maxReplyChars?: number;
 };
 
 // Describing the images posted in chat, so the chat model can follow them.
@@ -135,6 +139,16 @@ export type LlmChatLinkMemorySettings = {
   readonly pauseForMessages: number;
 };
 
+export type LlmChatReactionsSettings = {
+  // Standard (unicode) emoji offered to the model.
+  readonly emojis: readonly string[];
+  // Names of the guild's custom emoji offered too; names the guild lacks are skipped.
+  readonly customEmojis: readonly string[];
+  readonly cooldownSeconds: number;
+  // Chance a valid suggestion is acted on.
+  readonly chance: number;
+};
+
 type LlmChatSettings = {
   readonly enabled: true;
   readonly botName: string;
@@ -148,6 +162,7 @@ export type LlmChatEnabledConfig = LlmEndpointConfig
     readonly imageCaptions: LlmChatImageCaptions;
     readonly linkReading: Feature<LlmChatLinkReadingSettings>;
     readonly linkMemory: Feature<LlmChatLinkMemorySettings>;
+    readonly reactions: Feature<LlmChatReactionsSettings>;
     // Merged over options when generating the reply (not when scoring).
     readonly replyOptions: LlmRequestOptions;
     readonly systemPrompts: {
@@ -170,6 +185,7 @@ export type LlmChatConfigJson =
         };
         readonly linkReading?: FeatureJson<LlmChatLinkReadingSettings>;
         readonly linkMemory?: FeatureJson<LlmChatLinkMemorySettings>;
+        readonly reactions?: FeatureJson<LlmChatReactionsSettings>;
         readonly replyOptions?: LlmRequestOptions;
         readonly systemPrompts: {
           readonly scoreReplyOpportunity: readonly string[];

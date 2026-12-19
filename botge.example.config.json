@@ -123,6 +123,7 @@
       },
       "linkReading": { "enabled": false },
       "linkMemory": { "enabled": false },
+      "reactions": { "enabled": false },
       "activeChatChannels": []
     }
   },

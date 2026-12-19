@@ -7,11 +7,23 @@ import {
   generateReply,
   chatConfig,
   type ChatPrompt,
-  type ChatRequestContext
+  type ChatRequestContext,
+  type ScoreReplyOpportunityResult
 } from '../../api/chat.ts';
+import type { ChatEntry } from '../../modules/chat/chat-entry.ts';
 import type { ChatService } from '../../modules/chat/chat-service.ts';
+import {
+  allowedReactions,
+  canReact,
+  customEmojiIds,
+  markReacted,
+  resolveReaction
+} from '../../modules/chat/reactions.ts';
+import { isRepeat, trimReply } from '../../modules/chat/repetition.ts';
 import { logError } from '../../utils/public/log-error.ts';
 import type { ReadonlyOpenAI } from '../../types.ts';
+
+const RECENT_OWN_MESSAGES = 10;
 
 type TextChannel = OmitPartialGroupDMChannel<Message>['channel'];
 
@@ -29,24 +41,23 @@ function setLastReplyTime(channelId: string): void {
 }
 
 /**
- * Ask the model whether to chime in.
+ * Ask the model whether to chime in, and, when it won't, whether to react instead.
  */
 async function evaluateReply(
   context: ChatRequestContext,
   prompt: ChatPrompt,
-  channelName: string
-): Promise<boolean> {
+  channelName: string,
+  allowed: readonly string[]
+): Promise<ScoreReplyOpportunityResult | undefined> {
   console.log(`🎲 Evaluating reply in #${channelName}...`);
-  const scoring = await scoreReplyOpportunity(context, prompt).catch((err: unknown) => {
+  const scoring = await scoreReplyOpportunity(context, prompt, allowed).catch((err: unknown) => {
     console.error('❌ Scoring failed:', err instanceof Error ? err.message : String(err));
-    return null;
+    return undefined;
   });
-  if (scoring === null) return false;
+  if (scoring === undefined) return undefined;
 
   console.log(`📊 Score: ${scoring.score}/10 | Reply: ${scoring.shouldReply} | ${scoring.reason}`);
-
-  if (!scoring.shouldReply) return false;
-  return scoring.score >= chatConfig().behavior.replyScoreThreshold;
+  return scoring;
 }
 
 /**
@@ -72,7 +83,7 @@ export async function chatMessageCreateHandler(
   chat: Readonly<ChatService>,
   openai: ReadonlyOpenAI
 ): Promise<void> {
-  const { activeChatChannels, behavior, botName } = chatConfig();
+  const { activeChatChannels, behavior, botName, reactions } = chatConfig();
   if (!activeChatChannels.includes(message.channel.id)) return;
 
   const { channel, channelId } = message;
@@ -82,13 +93,16 @@ export async function chatMessageCreateHandler(
 
   // 1. Add to the history, once its link previews and image captions are in.
   //    That can take a few seconds, so a mention shows typing already.
-  const ingest = async (): Promise<unknown> => chat.ingest(message);
-  try {
-    await (directMention ? withTyping(channel, ingest) : ingest());
-  } catch (error) {
-    logError(error, 'Adding message to chat history failed:');
-    return;
-  }
+  const ingest = async (): Promise<ChatEntry> => chat.ingest(message);
+  const entry = await (directMention ? withTyping(channel, ingest) : ingest()).catch(
+    (error: unknown) => {
+      logError(error, 'Adding message to chat history failed:');
+      return undefined;
+    }
+  );
+  if (entry === undefined) return;
+  // A successfully read link gets a reaction, not a reply (a direct mention still replies).
+  const linkPost = !directMention && entry.linkContents?.some((c) => c.unavailable !== true) === true;
 
   // 2. Need a few messages of context before chiming in
   if (chat.historySize(channelId) < MIN_HISTORY_SIZE) return;
@@ -116,26 +130,67 @@ export async function chatMessageCreateHandler(
       return generateReply(context, replyPrompt);
     });
 
+  // Custom emoji name → id: names go in the scoring prompt, ids go to message.react.
+  const guildEmojis =
+    reactions.enabled && message.guild ?
+      customEmojiIds(message.guild.id, reactions.customEmojis, [...message.guild.emojis.cache.values()])
+    : [];
+  const allowed = reactions.enabled ? allowedReactions(reactions.emojis, guildEmojis) : [];
+
+  let scoring: ScoreReplyOpportunityResult | undefined = undefined;
   let replyText: string | undefined;
   try {
-    replyText =
-      directMention ? await reply()
-      : (await evaluateReply(context, prompt(), channelName)) ? await reply()
-      : undefined;
+    if (directMention) replyText = await reply();
+    else {
+      scoring = await evaluateReply(context, prompt(), channelName, allowed);
+      if (!linkPost && scoring?.shouldReply === true && scoring.score >= behavior.replyScoreThreshold)
+        replyText = await reply();
+    }
+
+    // No repeats: regenerate once if too close to the bot's own recent messages, else drop it.
+    const threshold = behavior.repeatThreshold;
+    if (threshold !== undefined && replyText !== undefined && replyText !== '') {
+      const recent = chat.recentOwnMessages(channelId, self.id, RECENT_OWN_MESSAGES);
+      if (isRepeat(replyText, recent, threshold)) {
+        const retry = await reply();
+        replyText = isRepeat(retry, recent, threshold) ? undefined : retry;
+        if (replyText === undefined) console.log(`🔁 Suppressed a repeat reply in #${channelName}`);
+      }
+    }
   } catch (error) {
     logError(error, 'Reply generation failed:');
     return;
   }
 
-  if (replyText === undefined || replyText === '') return;
+  // 6. Not replying: react instead, when the model suggested one and the gate allows it.
+  if (replyText === undefined || replyText === '') {
+    if (!reactions.enabled) return;
 
-  // 6. Send the message. The model writes names, never pings.
+    const emoji = resolveReaction(scoring?.react, reactions.emojis, guildEmojis);
+    if (
+      emoji !== undefined
+      && canReact(channelId, Date.now(), reactions.cooldownSeconds, reactions.chance)
+    ) {
+      try {
+        await message.react(emoji);
+        markReacted(channelId, Date.now());
+        console.log(`👍 Reacted ${emoji} in #${channelName}`);
+      } catch (error) {
+        logError(error, 'Failed to react');
+      }
+    }
+    return;
+  }
+
+  // 7. Send the message. The model writes names, never pings.
+  const content =
+    behavior.maxReplyChars === undefined ? replyText : trimReply(replyText, behavior.maxReplyChars);
   try {
     const sent = await message.reply({
-      content: replyText,
+      content,
       allowedMentions: { parse: [], repliedUser: true }
     });
-    console.log(`✅ Sent: "${replyText}"`);
+    console.log(`✅ Sent: "${content}"`);
 
     await chat.ingest(sent, false);
     chat.markMentioned(channelId, sharedIds);

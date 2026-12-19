@@ -115,6 +115,15 @@ export class ChatService {
     return this.#history.size(channelId);
   }
 
+  /** The bot's own last `limit` messages in a channel, oldest first. */
+  public recentOwnMessages(channelId: string, selfId: string, limit: number): readonly string[] {
+    return this.#history
+      .entries(channelId)
+      .filter((entry) => entry.author.id === selfId)
+      .slice(-limit)
+      .map((entry) => entry.text);
+  }
+
   /**
    * Add a message to its channel's history.
    *
