@@ -108,7 +108,8 @@
         "historyLowWatermarkTokens": 24576,
         "evaluationChance": 0.8,
         "cooldownSeconds": 60,
-        "linkPreviewWaitSeconds": 3
+        "linkPreviewWaitSeconds": 3,
+        "rateLimitEmoji": "wtf"
       },
       "replyOptions": { "reasoning": { "effort": "high" }, "max_output_tokens": 8192 },
       "imageCaptions": {

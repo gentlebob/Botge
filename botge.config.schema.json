@@ -410,6 +410,12 @@
                   "type": "integer",
                   "minimum": 20,
                   "description": "Unset: replies are sent as generated. Longer replies are cut at a word boundary with '…'."
+                },
+
+                "rateLimitEmoji": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Unset: no reaction. Name of a guild custom emoji (case-insensitive) to react with when reply generation fails with HTTP 429, such as a provider usage limit. Works whether or not reactions are enabled."
                 }
               },
 

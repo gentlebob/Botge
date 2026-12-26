@@ -160,6 +160,35 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+describe('usage limit', () => {
+  const limited = Object.assign(new Error('429 usage limit reached'), { status: 429 });
+
+  test.each([
+    ['reacts with the wtf emote when reply generation hits 429', limited, [['WTF', '42']], ['42']],
+    ['skips the reaction when the guild has no wtf emote', limited, [], []],
+    ['does not react to other failures', new Error('500 boom'), [['wtf', '42']], []]
+  ] as const)('%s', async (_name, error, emojis, reacted) => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    generateReplyMock.mockRejectedValue(error);
+    const { reply, react } = await run({
+      text: '@bot hello',
+      mention: true,
+      emojis,
+      behavior: { rateLimitEmoji: 'wtf' }
+    });
+    expect(reply).not.toHaveBeenCalled();
+    expect(react.mock.calls.map(([emoji]: readonly unknown[]) => emoji)).toEqual(reacted);
+  });
+
+  test('does not react when no rateLimitEmoji is configured', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    generateReplyMock.mockRejectedValue(limited);
+    const { react } = await run({ text: '@bot hello', mention: true, emojis: [['wtf', '42']] });
+    expect(react).not.toHaveBeenCalled();
+  });
+});
+
 describe('reactions', () => {
   test.each([
     ['replies, not reacts, when scoring says reply', true, 9, '🔥', 1, 0],

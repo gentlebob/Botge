@@ -106,6 +106,8 @@ type LlmChatBehavior = {
   readonly repeatThreshold?: number;
   // Replies are cut to this many characters; unset = sent as generated.
   readonly maxReplyChars?: number;
+  // Guild emoji name (case-insensitive) to react with when reply generation hits a 429; unset = no reaction.
+  readonly rateLimitEmoji?: string;
 };
 
 // Describing the images posted in chat, so the chat model can follow them.

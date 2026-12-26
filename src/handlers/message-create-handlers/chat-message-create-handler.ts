@@ -16,6 +16,7 @@ import {
   allowedReactions,
   canReact,
   customEmojiIds,
+  isRateLimited,
   markReacted,
   resolveReaction
 } from '../../modules/chat/reactions.ts';
@@ -179,6 +180,17 @@ export async function chatMessageCreateHandler(
     }
   } catch (error) {
     logError(error, 'Reply generation failed:');
+    // Out of LLM quota: say so with the configured emote instead of staying silent.
+    const { rateLimitEmoji } = behavior;
+    if (rateLimitEmoji !== undefined && isRateLimited(error)) {
+      const name = rateLimitEmoji.toLowerCase();
+      const emoji = message.guild?.emojis.cache.find((guildEmoji) => guildEmoji.name.toLowerCase() === name);
+      if (emoji === undefined) console.warn(`⚠️  No :${rateLimitEmoji}: emoji to react with in #${channelName}`);
+      else
+        await message.react(emoji.id).catch((reactError: unknown) => {
+          logError(reactError, 'Failed to react');
+        });
+    }
     return;
   }
 

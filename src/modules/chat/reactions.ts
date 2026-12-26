@@ -75,3 +75,8 @@ export function canReact(
 export function markReacted(channelId: string, now: number): void {
   lastReactionTime.set(channelId, now);
 }
+
+/** Whether an LLM request failed with HTTP 429, such as a provider usage limit. */
+export function isRateLimited(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && 'status' in error && error.status === 429;
+}
