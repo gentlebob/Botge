@@ -9,8 +9,7 @@ import type { ChatInputCommandInteraction, OmitPartialGroupDMChannel, Message } 
 
 import {
   maxPlatformSize,
-  emoteSizeChange,
-  assetSizeChange
+  emoteSizeChange
 } from '../../utils/handlers/command-handlers/emote/size-change.ts';
 import { downloadAsset } from '../../utils/handlers/command-handlers/emote/download-asset.ts';
 import { parseToken } from '../../utils/handlers/command-handlers/emote/parse-token.ts';
@@ -273,6 +272,21 @@ export function emotesHandler(cachedUrl: Readonly<CachedUrl>) {
       throw new Error('Interaction and Message undefined.');
     })();
 
+    const replyFailed = async (error: unknown): Promise<void> => {
+      logError(error, 'Error at emoteCombinedHandler');
+
+      const editReplyMessage =
+        error instanceof Error && error.message === DOWNLOAD_ASSET_ERROR_MESSAGE ?
+          'failed to download gif(s)/png(s)'
+        : 'gif creation failed.';
+
+      await defer;
+      if (interaction !== undefined) await interaction.editReply(editReplyMessage);
+      else if (message !== undefined)
+        await message.reply({ content: editReplyMessage, allowedMentions: { repliedUser: false } });
+      void rm(outdir, { recursive: true, force: true });
+    };
+
     try {
       const emoteNotFoundReply =
         interaction?.guildId === GUILD_ID_CUTEDOG ? 'jij' : 'emote not found';
@@ -382,9 +396,6 @@ export function emotesHandler(cachedUrl: Readonly<CachedUrl>) {
         }
       }
 
-      // dir sync only if multiple emotes
-      ensureDirSync(outdir);
-
       const uniqueTokens: readonly string[] = emotes.filter(onlyUnique);
       const tokenPairs = ((): readonly (readonly [string, number])[] => {
         const tokenPairs_: (readonly [string, number])[] = [];
@@ -400,8 +411,8 @@ export function emotesHandler(cachedUrl: Readonly<CachedUrl>) {
         await Promise.all(
           emoteMatcher.matchMulti(uniqueTokens).map(async (match, i) =>
             match !== undefined ?
-              fullSize ? assetSizeChange(match, maxPlatformSize(match.platform))
-              : size !== undefined ? assetSizeChange(match, size)
+              fullSize ? (match.resize?.(maxPlatformSize(match.platform)) ?? match)
+              : size !== undefined ? (match.resize?.(size) ?? match)
               : match
             : parseToken(uniqueTokens[i], fullSize).catch(() => null)
           )
@@ -447,10 +458,18 @@ export function emotesHandler(cachedUrl: Readonly<CachedUrl>) {
         return assets_;
       })();
 
+      // dir sync only if multiple emotes
+      ensureDirSync(outdir);
+
       const downloadedAssets = await (async (): Promise<readonly DownloadedAsset[]> => {
         const downloadedAssets_: readonly DownloadedAsset[] = (
           await Promise.all(
-            uniqueAssets.map(async (asset, i) => downloadAsset(outdir, asset, i, cachedUrl))
+            uniqueAssets.map(async (asset, i) =>
+              downloadAsset(outdir, asset, i, cachedUrl).catch((error: unknown) => {
+                logError(error, 'Error at downloadAsset');
+                return undefined;
+              })
+            )
           )
         ).filter((downloadedAsset) => downloadedAsset !== undefined);
         const downloadedAssets2_: DownloadedAsset[] = [];
@@ -579,7 +598,7 @@ export function emotesHandler(cachedUrl: Readonly<CachedUrl>) {
         else args.push(asset.filename);
       });
 
-      args.push('-filter_complex');
+      args.push('-filter_complex_threads', '1', '-filter_complex');
       const filter: string[] = elements.map((element) => element.filterString());
 
       if (elements.length > 1) {
@@ -618,49 +637,29 @@ export function emotesHandler(cachedUrl: Readonly<CachedUrl>) {
       const outfile = join(outdir, `botgeEmote.${animated ? 'webp' : 'png'}`);
       args.push(outfile);
 
-      const ffmpeg = spawn('ffmpeg', args);
+      const ffmpeg = spawn('ffmpeg', args, { stdio: 'ignore' });
 
       console.log("ffmpeg '" + args.join("' '") + "'");
 
-      ffmpeg.on(
-        'close',
-        (() => {
-          // Here you can get the exit code of the script
-          return async function (code: number): Promise<void> {
-            await defer;
+      ffmpeg.on('error', (error) => {
+        logError(error, 'Error at ffmpeg');
+      });
+      ffmpeg.on('close', (code) => {
+        // Here you can get the exit code of the script
+        void (async (): Promise<void> => {
+          if (code !== 0) throw new Error(`ffmpeg exited with code ${code}`);
 
-            if (code === 0) {
-              if (interaction !== undefined) await interaction.editReply({ files: [outfile] });
-              else if (message !== undefined)
-                await message.reply({ files: [outfile], allowedMentions: { repliedUser: false } });
-            } else {
-              if (interaction !== undefined) await interaction.editReply('gif creation failed');
-              else if (message !== undefined)
-                await message.reply({
-                  content: 'gif creation failed',
-                  allowedMentions: { repliedUser: false }
-                });
-            }
-
-            void rm(outdir, { recursive: true });
-          };
-        })()
-      );
+          await defer;
+          if (interaction !== undefined) await interaction.editReply({ files: [outfile] });
+          else if (message !== undefined)
+            await message.reply({ files: [outfile], allowedMentions: { repliedUser: false } });
+          void rm(outdir, { recursive: true });
+        })().catch(replyFailed);
+      });
 
       // ? await defer;
     } catch (error) {
-      logError(error, 'Error at emoteCombinedHandler');
-
-      const editReplyMessage =
-        error instanceof Error && error.message === DOWNLOAD_ASSET_ERROR_MESSAGE ?
-          'failed to download gif(s)/png(s)'
-        : 'gif creation failed.';
-
-      await defer;
-      if (interaction !== undefined) await interaction.editReply(editReplyMessage);
-      else if (message !== undefined)
-        await message.reply({ content: editReplyMessage, allowedMentions: { repliedUser: false } });
-      void rm(outdir, { recursive: true });
+      await replyFailed(error);
     }
   };
 }

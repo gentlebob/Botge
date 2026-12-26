@@ -75,7 +75,8 @@ export class Bot {
       this.#client,
       this.#messageBuilderManager,
       this.#databaseManager,
-      this.#apiManager
+      this.#apiManager,
+      this.#chat
     );
 
     this.#guilds = [...guilds];

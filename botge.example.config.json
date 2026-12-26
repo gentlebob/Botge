@@ -124,6 +124,7 @@
       "linkReading": { "enabled": false },
       "linkMemory": { "enabled": false },
       "reactions": { "enabled": false },
+      "tagLeaderboard": { "enabled": false },
       "activeChatChannels": []
     }
   },

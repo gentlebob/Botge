@@ -15,6 +15,29 @@ const TWITCH_CDN = 'static-cdn.jtvnw.net/emoticons/v2' as const;
 
 const EMOTE_SIZE = 2 as const;
 
+export function sevenTVNotInSetToAsset(
+  emote: Readonly<SevenTVEmoteNotInSet>,
+  size?: number
+): AssetInfo {
+  const { id, name, flags, host, animated } = emote;
+  const filename = `${size ?? EMOTE_SIZE}x.${animated ? 'webp' : 'png'}`;
+  const file = host.files.find((f: SevenTVEmoteFile) => f.name === filename);
+  return {
+    id: id,
+    name: name,
+    url: `https:${host.url}/${file?.name}`,
+    zeroWidth: !!(256 & flags),
+    animated: animated,
+    width: file?.width,
+    height: file?.height,
+    frameCount: file?.frame_count,
+    platform: 'sevenNotInSet',
+    timestamp: undefined,
+    isSevenTVPersonal: false,
+    resize: (size_) => sevenTVNotInSetToAsset(emote, size_)
+  };
+}
+
 export function sevenTVInSetToAsset(
   emote: SevenTVEmoteInSet,
   isSevenTVPersonal: boolean,
@@ -35,29 +58,8 @@ export function sevenTVInSetToAsset(
     frameCount: file?.frame_count,
     platform: 'sevenInSet',
     timestamp: timestamp,
-    isSevenTVPersonal: isSevenTVPersonal
-  };
-}
-
-export function sevenTVNotInSetToAsset(
-  emote: Readonly<SevenTVEmoteNotInSet>,
-  size?: number
-): AssetInfo {
-  const { id, name, flags, host, animated } = emote;
-  const filename = `${size ?? EMOTE_SIZE}x.${animated ? 'webp' : 'png'}`;
-  const file = host.files.find((f: SevenTVEmoteFile) => f.name === filename);
-  return {
-    id: id,
-    name: name,
-    url: `https:${host.url}/${file?.name}`,
-    zeroWidth: !!(256 & flags),
-    animated: animated,
-    width: file?.width,
-    height: file?.height,
-    frameCount: file?.frame_count,
-    platform: 'sevenNotInSet',
-    timestamp: undefined,
-    isSevenTVPersonal: false
+    isSevenTVPersonal: isSevenTVPersonal,
+    resize: (size_) => sevenTVNotInSetToAsset({ ...data, id, name }, size_)
   };
 }
 

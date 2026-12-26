@@ -1,6 +1,6 @@
 /** @format */
 
-import { judgeLink } from '../../api/chat.ts';
+import { judgeLink, roastTagger } from '../../api/chat.ts';
 import { llmConfig } from '../../api/config/llm-config.ts';
 import { ImageCaptioner } from '../../api/image-captioner.ts';
 import type { ChatDatabase } from '../../database/chat-database.ts';
@@ -19,7 +19,7 @@ export function newChatService(
   const { chat } = llmConfig;
   if (!chat.enabled || database === undefined || openai === undefined) return undefined;
 
-  const { imageCaptions, behavior, linkReading, linkMemory } = chat;
+  const { imageCaptions, behavior, linkReading, linkMemory, tagLeaderboard } = chat;
   const captioner =
     imageCaptions.enabled ?
       new ImageCaptioner(openai, database, {
@@ -63,6 +63,8 @@ export function newChatService(
           waitMs: linkReading.timeoutSeconds * 1000
         }
       : undefined,
+    tagLeaderboard: tagLeaderboard.enabled ? tagLeaderboard : undefined,
+    roast: async (userId, channelId, history) => roastTagger({ openai, userId, channelId }, history),
     linkMemory:
       linkMemory.enabled ?
         {

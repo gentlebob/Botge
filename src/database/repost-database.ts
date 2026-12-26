@@ -20,7 +20,8 @@ export class RepostDatabase extends BaseDatabase {
     this.#windowMs = windowMs;
 
     this.databaseSync.exec(
-      `CREATE TABLE IF NOT EXISTS ${TABLE_NAME} (
+      `PRAGMA journal_mode = WAL;
+      CREATE TABLE IF NOT EXISTS ${TABLE_NAME} (
         messageId TEXT NOT NULL PRIMARY KEY,
         scopeKey TEXT NOT NULL,
         url TEXT NOT NULL,

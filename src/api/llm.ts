@@ -25,6 +25,7 @@ export type LlmResult = {
   // Prompt size as counted by the provider, when it reports usage.
   readonly inputTokens: number | undefined;
   readonly cachedInputTokens: number | undefined;
+  readonly outputTokens: number | undefined;
 };
 
 /**
@@ -58,7 +59,8 @@ export async function requestLlm(
   return {
     text: response.output_text,
     inputTokens: response.usage?.input_tokens,
-    cachedInputTokens: response.usage?.input_tokens_details.cached_tokens
+    cachedInputTokens: response.usage?.input_tokens_details.cached_tokens,
+    outputTokens: response.usage?.output_tokens
   };
 }
 

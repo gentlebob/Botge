@@ -18,9 +18,7 @@ import type {
   MessageActionRowComponentBuilder,
   ModalBuilder,
   ApplicationCommandOptionChoiceData,
-  ContextMenuCommandBuilder,
-  Embed,
-  Attachment
+  ContextMenuCommandBuilder
 } from 'discord.js';
 
 export type ReadonlyOpenAI = DeepReadonly<OpenAI>;
@@ -139,6 +137,12 @@ export type LlmChatLinkMemorySettings = {
   readonly pauseForMessages: number;
 };
 
+export type LlmChatTagLeaderboardSettings = {
+  // Chance the board follows a reply to a mention.
+  readonly chance: number;
+  readonly cooldownMessages: number;
+};
+
 export type LlmChatReactionsSettings = {
   // Standard (unicode) emoji offered to the model.
   readonly emojis: readonly string[];
@@ -147,6 +151,7 @@ export type LlmChatReactionsSettings = {
   readonly cooldownSeconds: number;
   // Chance a valid suggestion is acted on.
   readonly chance: number;
+  readonly prompt: readonly string[];
 };
 
 type LlmChatSettings = {
@@ -163,6 +168,7 @@ export type LlmChatEnabledConfig = LlmEndpointConfig
     readonly linkReading: Feature<LlmChatLinkReadingSettings>;
     readonly linkMemory: Feature<LlmChatLinkMemorySettings>;
     readonly reactions: Feature<LlmChatReactionsSettings>;
+    readonly tagLeaderboard: Feature<LlmChatTagLeaderboardSettings>;
     // Merged over options when generating the reply (not when scoring).
     readonly replyOptions: LlmRequestOptions;
     readonly systemPrompts: {
@@ -186,6 +192,7 @@ export type LlmChatConfigJson =
         readonly linkReading?: FeatureJson<LlmChatLinkReadingSettings>;
         readonly linkMemory?: FeatureJson<LlmChatLinkMemorySettings>;
         readonly reactions?: FeatureJson<LlmChatReactionsSettings>;
+        readonly tagLeaderboard?: FeatureJson<LlmChatTagLeaderboardSettings>;
         readonly replyOptions?: LlmRequestOptions;
         readonly systemPrompts: {
           readonly scoreReplyOpportunity: readonly string[];
@@ -218,10 +225,7 @@ export type RepostDetectionEnabledConfig = {
   readonly activeChatChannels: readonly string[];
 };
 
-export type ReadonlyEmbed = DeepReadonly<Embed>;
-export type ReadonlyAttachment = DeepReadonly<Attachment>;
 export type OpenAIResponseInput = OpenAI.Responses.ResponseInput;
-export type OpenAIResponseInputImage = OpenAI.Responses.ResponseInputImage;
 
 export type Platform = 'sevenInSet' | 'sevenNotInSet' | 'bttv' | 'ffz' | 'twitch';
 
@@ -239,6 +243,7 @@ export type SevenTVEmoteInSet = {
   readonly timestamp: number;
   readonly data: {
     readonly animated: boolean;
+    readonly flags: number;
     readonly host: { readonly url: string; readonly files: readonly SevenTVEmoteFile[] };
   };
 };
@@ -298,6 +303,7 @@ export type AssetInfo = {
   readonly platform: Platform;
   readonly timestamp: number | undefined;
   readonly isSevenTVPersonal: boolean;
+  readonly resize?: (size: number) => AssetInfo;
 };
 export type DownloadedAsset = {
   readonly filename: string;

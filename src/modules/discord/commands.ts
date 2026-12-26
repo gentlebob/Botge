@@ -36,7 +36,8 @@ export const SLASH_COMMAND_NAMES = {
   quote: 'quote',
   quoteList: 'quotelist',
   clear: 'clear',
-  reposter: 'reposter'
+  reposter: 'reposter',
+  tagger: 'tagger'
 } as const;
 
 export const CONTEXT_MENU_COMMAND_NAMES = {
@@ -305,6 +306,11 @@ const reposter: ReadonlySlashCommandOptionsOnlyBuilder = new SlashCommandBuilder
   )
   .setContexts(InteractionContextType.Guild);
 
+const tagger: ReadonlySlashCommandOptionsOnlyBuilder = new SlashCommandBuilder()
+  .setName(SLASH_COMMAND_NAMES.tagger)
+  .setDescription('Who tags Botge the most')
+  .setContexts(InteractionContextType.Guild);
+
 const clear: ReadonlySlashCommandOptionsOnlyBuilder = new SlashCommandBuilder()
   .setName(SLASH_COMMAND_NAMES.clear)
   .setDescription('Clear messages in this channel.')
@@ -357,7 +363,8 @@ export function getCommands(
       quote,
       quoteList,
       clear,
-      reposter
+      reposter,
+      tagger
     ];
 
     return activeSlashCommands_.filter((command) => activeSlashCommandNames.includes(command.name));

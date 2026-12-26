@@ -5,6 +5,7 @@ import { PermissionFlagsBits, type Guild, type Message } from 'discord.js';
 import type { ChatDatabase } from '../../database/chat-database.ts';
 import type { ChatPrompt } from '../../api/chat.ts';
 import type { ImageCaptioner } from '../../api/image-captioner.ts';
+import type { LlmChatTagLeaderboardSettings } from '../../types.ts';
 import {
   renderHistory,
   renderParticipants,
@@ -14,6 +15,7 @@ import {
 } from './chat-entry.ts';
 import { ChatHistory, type HistoryWatermarks } from './chat-history.ts';
 import { LinkMemory, renderShared, type LinkMemoryOptions, type Pause } from './link-memory.ts';
+import { TagLeaderboard, type Roast } from './tag-leaderboard.ts';
 import type { LinkContent } from '../link-reader/link-reader.ts';
 import { VIDEO_PROMPT, watch } from '../link-reader/video.ts';
 import { logError } from '../../utils/public/log-error.ts';
@@ -33,6 +35,9 @@ export type ChatServiceOptions = {
     | undefined;
   // Undefined when link memory is off.
   readonly linkMemory?: LinkMemoryOptions | undefined;
+  // Undefined when the leaderboard only shows on command.
+  readonly tagLeaderboard?: LlmChatTagLeaderboardSettings | undefined;
+  readonly roast?: Roast | undefined;
 };
 
 const MAX_LINKS_PER_MESSAGE = 3;
@@ -85,6 +90,7 @@ async function withTimeout<T>(promise: Promise<T>, ms: number, fallback: T): Pro
  * caption, an embed, an edit) updates the stored entry.
  */
 export class ChatService {
+  public readonly tags: TagLeaderboard;
   readonly #history: ChatHistory;
   readonly #database: Readonly<ChatDatabase>;
   readonly #captioner: Readonly<ImageCaptioner> | undefined;
@@ -109,6 +115,7 @@ export class ChatService {
     this.#captioner = captioner;
     this.#options = options;
     this.#history = new ChatHistory(database, options.watermarks);
+    this.tags = new TagLeaderboard(database, this.#history, options.tagLeaderboard, options.roast);
     this.#linkMemory = options.linkMemory === undefined ? undefined : new LinkMemory(database, options.linkMemory);
 
     for (const { guildId, userId, nickname } of database.loadNicknames())
@@ -210,9 +217,10 @@ export class ChatService {
   public prompt(
     channelId: string,
     guild: Readonly<Guild> | null,
-    self: { readonly id: string; readonly name: string }
+    self: { readonly id: string; readonly name: string },
+    pick = (all: readonly ChatEntry[]): readonly ChatEntry[] => all
   ): ChatPrompt & { readonly sharedIds: readonly number[] } {
-    const entries = this.#history.entries(channelId);
+    const entries = pick(this.#history.entries(channelId));
     const history = renderHistory(entries);
     const memories = guild === null ? [] : (this.#linkMemory?.recall(guild.id, channelId, entries, history) ?? []);
 
@@ -252,16 +260,18 @@ export class ChatService {
 
   async #prepare(message: Readonly<Message>, waitForLinkPreviews: boolean): Promise<ChatEntryDraft> {
     // Link reading needs only the message text, so it runs while the embeds are awaited.
-    const reading = waitForLinkPreviews
-      ? this.#readLinks(draftFromMessage(message, this.#options.maxImagesPerMessage).text, message.author.id)
-      : undefined;
+    const posted = draftFromMessage(message, this.#options.maxImagesPerMessage);
+    const reading = waitForLinkPreviews ? this.#readLinks(posted.text, message.author.id) : undefined;
+    const started = new Map(
+      posted.images.map((image) => [image.key, this.#captionInBackground(message.channelId, message, image)])
+    );
     if (waitForLinkPreviews) await this.#waitForEmbeds(message);
 
     const draft = draftFromMessage(message, this.#options.maxImagesPerMessage);
     const [images, linkContents] = await Promise.all([
       Promise.all(
         draft.images.map(async (image) => {
-          const caption = this.#captionInBackground(message.channelId, message, image);
+          const caption = started.get(image.key) ?? this.#captionInBackground(message.channelId, message, image);
           return caption === undefined
             ? image
             : { ...image, caption: await withTimeout(caption, this.#options.captionWaitMs, null) };

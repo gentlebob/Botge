@@ -43,8 +43,9 @@ export class TwitchClipMessageBuilder extends BaseMessageBuilder<
     const transformFunction = (
       twitchClip: TwitchClip
     ): TwitchClipMessageBuilderTransformFunctionReturnType => {
-      const { id } = twitchClip;
-      const content = `${EMBED_SERVER_TWITCH}${id}\n${this.currentIndex + 1}/${this.arrayLength}`;
+      const { id, url } = twitchClip;
+      const link = EMBED_SERVER_TWITCH !== undefined ? `${EMBED_SERVER_TWITCH}${id}` : url;
+      const content = `${link}\n${this.currentIndex + 1}/${this.arrayLength}`;
 
       return {
         content: content,

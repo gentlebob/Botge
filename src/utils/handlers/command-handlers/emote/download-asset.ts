@@ -6,7 +6,10 @@ import { writeFile } from 'node:fs/promises';
 
 import type { CachedUrl } from '../../../../api/cached-url.ts';
 import type { AssetInfo, DownloadedAsset } from '../../../../types.ts';
-import { DEFAULT_FRAME_COUNT, getDimension, getFrameCount } from './ffprobe-utils.ts';
+import { safeFetchBytes } from '../../../../modules/link-reader/safe-url.ts';
+import { DEFAULT_FRAME_COUNT, probe } from './ffprobe-utils.ts';
+
+const MAX_ASSET_BYTES = 100 * 1024 * 1024;
 
 export async function downloadAsset(
   outdir: string,
@@ -15,7 +18,7 @@ export async function downloadAsset(
   cachedUrl: Readonly<CachedUrl>
 ): Promise<DownloadedAsset | undefined> {
   if (typeof asset === 'object') {
-    const { animated, width, height, url } = asset;
+    const { animated, url } = asset;
 
     const [localUrl, ok] = cachedUrl.get(url);
     let filename = localUrl;
@@ -27,53 +30,40 @@ export async function downloadAsset(
       await writeFile(filename, buffer);
     }
 
-    const hasWidthAndHeight = width !== undefined && height !== undefined;
+    let { width, height } = asset;
+    let frameCount = animated ? asset.frameCount : DEFAULT_FRAME_COUNT;
 
-    let frameCount: Promise<number | undefined> | number | undefined;
-    if (animated) {
-      const frameCount_ = asset.frameCount;
+    if (width === undefined || height === undefined || frameCount === undefined) {
+      const probed = await probe(filename, frameCount === undefined);
+      if (probed === undefined) return undefined;
 
-      if (frameCount_ !== undefined) frameCount = frameCount_;
-      else frameCount = getFrameCount(filename);
-    } else {
-      frameCount = DEFAULT_FRAME_COUNT;
+      if (width === undefined || height === undefined) [width, height] = probed;
+      frameCount ??= probed[2];
     }
-
-    let widthAndHeight:
-      Promise<readonly [number, number] | undefined> | readonly [number, number] | undefined =
-      hasWidthAndHeight ? [width, height] : getDimension(filename);
-
-    frameCount = await frameCount;
-    widthAndHeight = await widthAndHeight;
-    if (frameCount === undefined || widthAndHeight === undefined) return undefined;
 
     return {
       filename: filename,
-      width: widthAndHeight[0],
-      height: widthAndHeight[1],
+      width: width,
+      height: height,
       frameCount: frameCount,
       animated: frameCount !== DEFAULT_FRAME_COUNT
     };
   }
 
-  const response = await fetch(asset);
-  const buffer: Readonly<Buffer> = Buffer.from(await response.arrayBuffer());
+  const { bytes } = await safeFetchBytes(asset, { timeoutMs: 60_000, maxBytes: MAX_ASSET_BYTES + 1 });
+  if (bytes.length > MAX_ASSET_BYTES) throw new Error(`Asset over ${MAX_ASSET_BYTES} bytes`);
   const format = asset.includes('png') ? 'png' : 'gif'; // ? webp?
   const filename = join(outdir, `${i}_${i}.${format}`);
-  await writeFile(filename, buffer);
+  await writeFile(filename, bytes);
 
-  const _getFrameCount_ = getFrameCount(filename);
-  const _getDimension_ = getDimension(filename);
-
-  const frameCount = await _getFrameCount_;
-  const widthAndHeight = await _getDimension_;
-
-  if (frameCount === undefined || widthAndHeight === undefined) return undefined;
+  const probed = await probe(filename, true);
+  if (probed === undefined) return undefined;
+  const [width, height, frameCount] = probed;
 
   return {
     filename: filename,
-    width: widthAndHeight[0],
-    height: widthAndHeight[1],
+    width: width,
+    height: height,
     frameCount: frameCount,
     animated: frameCount !== DEFAULT_FRAME_COUNT
   };

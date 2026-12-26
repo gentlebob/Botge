@@ -7,6 +7,7 @@ const HISTORY_TABLE_NAME = 'chatHistory' as const;
 const CAPTIONS_TABLE_NAME = 'imageCaptions' as const;
 const NICKNAMES_TABLE_NAME = 'nicknames' as const;
 const LINK_MEMORY_TABLE_NAME = 'linkMemory' as const;
+const TAGS_TABLE_NAME = 'tags' as const;
 
 const MAX_LINK_MEMORIES_PER_GUILD = 200;
 
@@ -67,7 +68,8 @@ export class ChatDatabase extends BaseDatabase {
     super(filepath);
 
     this.databaseSync.exec(
-      `CREATE TABLE IF NOT EXISTS ${HISTORY_TABLE_NAME} (
+      `PRAGMA journal_mode = WAL;
+      CREATE TABLE IF NOT EXISTS ${HISTORY_TABLE_NAME} (
         channelId TEXT NOT NULL,
         seq INTEGER NOT NULL,
         entry TEXT NOT NULL,
@@ -96,7 +98,13 @@ export class ChatDatabase extends BaseDatabase {
         importance INTEGER NOT NULL,
         createdAt INTEGER NOT NULL
       ) STRICT;
-      CREATE INDEX IF NOT EXISTS linkMemoryGuild ON ${LINK_MEMORY_TABLE_NAME} (guildId);`
+      CREATE INDEX IF NOT EXISTS linkMemoryGuild ON ${LINK_MEMORY_TABLE_NAME} (guildId);
+      CREATE TABLE IF NOT EXISTS ${TAGS_TABLE_NAME} (
+        guildId TEXT NOT NULL,
+        userId TEXT NOT NULL,
+        count INTEGER NOT NULL,
+        PRIMARY KEY (guildId, userId)
+      ) STRICT;`
     );
 
     this.databaseSync
@@ -172,6 +180,24 @@ export class ChatDatabase extends BaseDatabase {
         `INSERT OR REPLACE INTO ${NICKNAMES_TABLE_NAME} (guildId, userId, nickname) VALUES (?, ?, ?)`
       )
       .run(guildId, userId, nickname);
+  }
+
+  public countTag(guildId: string, userId: string): void {
+    this.databaseSync
+      .prepare(
+        `INSERT INTO ${TAGS_TABLE_NAME} (guildId, userId, count) VALUES (?, ?, 1)
+         ON CONFLICT (guildId, userId) DO UPDATE SET count = count + 1`
+      )
+      .run(guildId, userId);
+  }
+
+  public topTaggers(guildId: string, limit: number): readonly { userId: string; count: number }[] {
+    return this.databaseSync
+      .prepare(
+        `SELECT userId, count FROM ${TAGS_TABLE_NAME} WHERE guildId = (?)
+         ORDER BY count DESC, userId LIMIT (?)`
+      )
+      .all(guildId, limit) as { userId: string; count: number }[];
   }
 
   /** A guild's remembered links, newest first. */

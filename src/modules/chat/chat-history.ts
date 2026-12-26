@@ -96,7 +96,7 @@ export class ChatHistory {
     update: (entry: ChatEntry) => ChatEntry
   ): ChatEntry | undefined {
     const buffer = this.#buffers.get(channelId);
-    const index = buffer?.findIndex((stored) => stored.entry.messageId === messageId) ?? -1;
+    const index = buffer?.findLastIndex((stored) => stored.entry.messageId === messageId) ?? -1;
     if (buffer === undefined || index === -1) return undefined;
 
     const current = buffer[index].entry;
