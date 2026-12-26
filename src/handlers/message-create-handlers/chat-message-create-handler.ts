@@ -204,7 +204,7 @@ export async function chatMessageCreateHandler(
 
     if (!directMention || message.guildId === null || !chat.tags.due(channelId)) return;
     await channel.send({
-      content: await chat.tags.show(message.guildId, [channelId]),
+      content: await chat.tags.show(message.guildId, channelId),
       allowedMentions: { parse: [] }
     });
   } catch (error) {

@@ -11,8 +11,7 @@ export function taggerHandler(chat: Readonly<ChatService> | undefined) {
   return async (interaction: ChatInputCommandInteraction, guild: Readonly<Guild>): Promise<void> => {
     const defer = interaction.deferReply();
     try {
-      const channelIds = [...(interaction.guild?.channels.cache.keys() ?? [])];
-      const content = (await chat?.tags.show(guild.id, channelIds)) ?? renderLeaderboard([]);
+      const content = (await chat?.tags.show(guild.id, interaction.channelId)) ?? renderLeaderboard([]);
       await defer;
       await interaction.editReply({ content, allowedMentions: { parse: [] } });
     } catch (error) {

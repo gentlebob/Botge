@@ -272,7 +272,7 @@ describe('tag leaderboard', () => {
     vi.spyOn(Math, 'random').mockReturnValue(0);
     const { send, chat, channelId } = await run({ mention: true, tagLeaderboard: null });
     expect(send).not.toHaveBeenCalled();
-    expect(await chat.tags.show('g1', [channelId])).toContain('🥇 <@u1> — 1 tag');
+    expect(await chat.tags.show('g1', channelId)).toContain('🥇 <@u1> — 1 tag');
   });
 
   test('ranks by tags and waits 50 messages before showing again', async () => {
@@ -280,7 +280,7 @@ describe('tag leaderboard', () => {
     const { chat, channelId } = await run();
     for (const id of ['u2', 'u1', 'u2']) chat.tags.count('g1', id);
     chat.tags.count('g2', 'u3');
-    expect(await chat.tags.show('g1', [channelId])).toMatch(/\n🥇 <@u2> — 2 tags\n🥈 <@u1> — 1 tag$/);
+    expect(await chat.tags.show('g1', channelId)).toMatch(/\n🥇 <@u2> — 2 tags\n🥈 <@u1> — 1 tag$/);
     expect(chat.tags.due(channelId)).toBe(true);
 
     for (let i = 0; i < 49; i++) await chat.ingest(fakeMessage(channelId, 'x', 'u1'));
@@ -289,20 +289,29 @@ describe('tag leaderboard', () => {
     expect(chat.tags.due(channelId)).toBe(true);
   });
 
+  test('never roasts with messages from another channel', async () => {
+    const roast = vi.fn(async (_user: string, _channel: string, history: string) => await Promise.resolve(history));
+    const { chat, channelId } = await run({ roast });
+    await chat.ingest(fakeMessage('private', 'a secret', 'u1'));
+    chat.tags.count('g1', 'u1');
+    expect(await chat.tags.show('g1', 'private')).toContain('a secret');
+    expect(await chat.tags.show('g1', channelId)).not.toContain('a secret');
+  });
+
   test('roasts only the top tagger, from their own messages, once per tag', async () => {
     const roast = vi.fn(async () => await Promise.resolve('Tags me more than their friends.'));
     const { chat, channelId } = await run({ roast });
     for (const id of ['u1', 'u1', 'u2']) chat.tags.count('g1', id);
     await chat.ingest(fakeMessage(channelId, 'not mine', 'u2'));
 
-    const board = await chat.tags.show('g1', [channelId]);
+    const board = await chat.tags.show('g1', channelId);
     expect(board).toMatch(/🥇 <@u1> — 2 tags\n\*Tags me more than their friends\.\*\n🥈 <@u2> — 1 tag$/);
-    expect(await chat.tags.show('g1', [channelId])).toBe(board);
+    expect(await chat.tags.show('g1', channelId)).toBe(board);
     expect(roast).toHaveBeenCalledExactlyOnceWith('u1', channelId, expect.not.stringContaining('not mine'));
 
     chat.tags.count('g1', 'u1');
     roast.mockRejectedValueOnce(new Error('down'));
-    expect(await chat.tags.show('g1', [channelId])).toMatch(/🥇 <@u1> — 3 tags\n🥈/);
+    expect(await chat.tags.show('g1', channelId)).toMatch(/🥇 <@u1> — 3 tags\n🥈/);
   });
 });
 

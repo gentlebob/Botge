@@ -11,6 +11,7 @@ type Tagger = { readonly userId: string; readonly count: number };
 
 const RANKS = ['🥇', '🥈', '🥉', '4.', '5.'] as const;
 const ROAST_MESSAGES = 60;
+const MAX_ROAST_LENGTH = 200;
 
 export function renderLeaderboard(top: readonly Tagger[], roast?: string): string {
   if (top.length === 0) return 'Nobody tags me. Fine. I like the quiet.';
@@ -18,7 +19,7 @@ export function renderLeaderboard(top: readonly Tagger[], roast?: string): strin
   const lines = top.map(
     ({ userId, count }, i) => `${RANKS[i]} <@${userId}> — ${count} ${count === 1 ? 'tag' : 'tags'}`
   );
-  if (roast !== undefined) lines[0] += `\n*${roast}*`;
+  if (roast !== undefined) lines[0] += `\n*${roast.slice(0, MAX_ROAST_LENGTH)}*`;
   return ['🚨 **People who cannot leave me alone** 🚨', ...lines].join('\n');
 }
 
@@ -56,32 +57,31 @@ export class TagLeaderboard {
     return true;
   }
 
-  public async show(guildId: string, channelIds: readonly string[]): Promise<string> {
+  public async show(guildId: string, channelId: string): Promise<string> {
     const top = this.#database.topTaggers(guildId, RANKS.length);
-    return renderLeaderboard(top, top.length === 0 ? undefined : await this.#roastFor(guildId, channelIds, top[0]));
+    return renderLeaderboard(top, top.length === 0 ? undefined : await this.#roastFor(channelId, top[0]));
   }
 
   async #roastFor(
-    guildId: string,
-    channelIds: readonly string[],
+    channelId: string,
     { userId, count }: Tagger
   ): Promise<string | undefined> {
     const key = `${userId}:${count}`;
-    const known = this.#roasts.get(guildId);
+    const known = this.#roasts.get(channelId);
     if (known?.key === key) return known.text;
 
-    const entries = channelIds
-      .flatMap((id) => this.#history.entries(id))
+    const entries = this.#history
+      .entries(channelId)
       .filter(({ author }) => author.id === userId)
       .slice(-ROAST_MESSAGES);
     if (this.#roast === undefined || entries.length === 0) return undefined;
 
-    const text = this.#roast(userId, channelIds[0], renderHistory(entries)).catch((error: unknown) => {
+    const text = this.#roast(userId, channelId, renderHistory(entries)).catch((error: unknown) => {
       logError(error, 'Roasting the top tagger failed:');
-      this.#roasts.delete(guildId);
+      this.#roasts.delete(channelId);
       return undefined;
     });
-    this.#roasts.set(guildId, { key, text });
+    this.#roasts.set(channelId, { key, text });
     return text;
   }
 }
