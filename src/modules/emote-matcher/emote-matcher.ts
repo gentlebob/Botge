@@ -176,16 +176,9 @@ class SuffixTree {
       return undefined;
     }
 
-    let assets: AssetInfo[] = [];
-    for (const asset of this.#data?.assets ?? []) {
-      if (asset.name.includes(normalizedSuffix) && !assets.includes(asset)) {
-        if (process.env['AUTOCOMPLETE_ONLY_7TV_PERSONAL'] === 'true') {
-          if (isSlashEmote !== undefined && isSlashEmote) {
-            if (asset.isSevenTVPersonal) assets.push(asset);
-          } else assets.push(asset);
-        } else assets.push(asset);
-      }
-    }
+    let assets: AssetInfo[] = [...new Set(this.#data?.assets)];
+    if (process.env['AUTOCOMPLETE_ONLY_7TV_PERSONAL'] === 'true' && isSlashEmote === true)
+      assets = assets.filter((asset) => asset.isSevenTVPersonal);
 
     if (platform !== undefined) assets = assets.filter((asset) => asset.platform === platform);
     if (animated !== undefined) assets = assets.filter((asset) => asset.animated === animated);
@@ -216,14 +209,10 @@ class SuffixTree {
         return lowerCaseMatchIndex !== -1 ? assets.splice(lowerCaseMatchIndex, 1)[0] : undefined;
       })();
 
-      const startsWithLowerCaseMatches: AssetInfo[] = [];
-      this.#getStartsWithLowerCaseMatches(
-        assets,
-        original.toLowerCase(),
-        startsWithLowerCaseMatches
-      );
+      const startsWith = (asset: AssetInfo): boolean =>
+        asset.name.toLowerCase().startsWith(original.toLowerCase());
+      assets = [...assets.filter(startsWith), ...assets.filter((asset) => !startsWith(asset))];
 
-      assets.unshift(...startsWithLowerCaseMatches);
       if (lowerCaseMatch !== undefined) assets.unshift(lowerCaseMatch);
       if (exactCaseMatch !== undefined) assets.unshift(exactCaseMatch);
     }
@@ -265,22 +254,6 @@ class SuffixTree {
     if (nextCharGet !== undefined)
       return nextCharGet.#queryExact(normalizedSuffix.slice(1), original);
     return false;
-  }
-
-  #getStartsWithLowerCaseMatches(
-    assets: AssetInfo[],
-    startsWithLowerCase: string,
-    startsWithLowerCaseMatches: AssetInfo[]
-  ): void {
-    for (const [index, asset] of assets.entries()) {
-      if (!asset.name.toLowerCase().startsWith(startsWithLowerCase)) continue;
-
-      const [splicedAsset] = assets.splice(index, 1);
-      startsWithLowerCaseMatches.push(splicedAsset);
-
-      this.#getStartsWithLowerCaseMatches(assets, startsWithLowerCase, startsWithLowerCaseMatches);
-      return;
-    }
   }
 
   #getOrAddTree(char: string): SuffixTree | undefined {

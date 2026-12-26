@@ -14,7 +14,7 @@ let calibration = 1;
  * ordinary text is ~4 chars per token, so this usually overestimates rather than under.
  */
 export function estimateTokensRaw(text: string): number {
-  const digits = text.replace(/\D/g, '').length;
+  const digits = text.length - text.replace(/\d+/g, '').length;
 
   return digits + Math.ceil((text.length - digits) / 4) + 1;
 }

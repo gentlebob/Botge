@@ -22,6 +22,7 @@ describe('TwitchClipMessageBuilder', () => {
     for (let i = 0; i < TWITCH_CLIPS_LENGTH; i++) {
       const twitchClip = {
         title: getTestTitle(i),
+        url: `https://clips.twitch.tv/testClip${i}`,
         view_count: 1,
         creator_name: 'testCreator',
         game_id: 'testGameId',
@@ -38,6 +39,10 @@ describe('TwitchClipMessageBuilder', () => {
     twitchClips,
     false
   );
+
+  test('links to Twitch without an embed server', () => {
+    expect(twitchClipMessageBuilder.first()?.content).toBe('https://clips.twitch.tv/testClip0\n1/4');
+  });
 
   test('jumpToIdentifier exact', () => {
     twitchClipMessageBuilder.first();

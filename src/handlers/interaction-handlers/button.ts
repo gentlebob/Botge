@@ -463,9 +463,10 @@ export function buttonHandler(
         }
 
         const botPermissionsInChannel = ((): Readonly<PermissionsBitField> => {
-          if (user === undefined) throw new Error('Bot client user is empty.');
+          const { user: botUser } = client;
+          if (botUser === null) throw new Error('Bot client user is empty.');
 
-          const botAsMember = interactionGuild.members.cache.get(user.id);
+          const botAsMember = interactionGuild.members.cache.get(botUser.id);
           if (botAsMember === undefined) throw new Error('Bot is not in the guild.');
 
           const botPermissionsInChannel_ = channel.permissionsFor(botAsMember);

@@ -84,7 +84,8 @@ export function clipHandler(twitchClipMessageBuilders: Readonly<TwitchClipMessag
         filter: filter,
         matchingStrategy: 'all',
         sort: sortByField !== 'shuffle' ? [sortByField] : [],
-        limit: maxTotalHits
+        limit: maxTotalHits,
+        attributesToRetrieve: ['id', 'url', 'title']
       });
       const hits: TwitchClip[] = search.hits.map((hit: ReadonlyHit) => hit as TwitchClip);
       if (sortByField === 'shuffle') shuffle(hits);

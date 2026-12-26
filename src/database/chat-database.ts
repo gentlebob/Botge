@@ -67,7 +67,8 @@ export class ChatDatabase extends BaseDatabase {
     super(filepath);
 
     this.databaseSync.exec(
-      `CREATE TABLE IF NOT EXISTS ${HISTORY_TABLE_NAME} (
+      `PRAGMA journal_mode = WAL;
+      CREATE TABLE IF NOT EXISTS ${HISTORY_TABLE_NAME} (
         channelId TEXT NOT NULL,
         seq INTEGER NOT NULL,
         entry TEXT NOT NULL,

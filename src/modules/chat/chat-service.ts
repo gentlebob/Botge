@@ -210,9 +210,10 @@ export class ChatService {
   public prompt(
     channelId: string,
     guild: Readonly<Guild> | null,
-    self: { readonly id: string; readonly name: string }
+    self: { readonly id: string; readonly name: string },
+    pick = (all: readonly ChatEntry[]): readonly ChatEntry[] => all
   ): ChatPrompt & { readonly sharedIds: readonly number[] } {
-    const entries = this.#history.entries(channelId);
+    const entries = pick(this.#history.entries(channelId));
     const history = renderHistory(entries);
     const memories = guild === null ? [] : (this.#linkMemory?.recall(guild.id, channelId, entries, history) ?? []);
 
@@ -252,16 +253,18 @@ export class ChatService {
 
   async #prepare(message: Readonly<Message>, waitForLinkPreviews: boolean): Promise<ChatEntryDraft> {
     // Link reading needs only the message text, so it runs while the embeds are awaited.
-    const reading = waitForLinkPreviews
-      ? this.#readLinks(draftFromMessage(message, this.#options.maxImagesPerMessage).text, message.author.id)
-      : undefined;
+    const posted = draftFromMessage(message, this.#options.maxImagesPerMessage);
+    const reading = waitForLinkPreviews ? this.#readLinks(posted.text, message.author.id) : undefined;
+    const started = new Map(
+      posted.images.map((image) => [image.key, this.#captionInBackground(message.channelId, message, image)])
+    );
     if (waitForLinkPreviews) await this.#waitForEmbeds(message);
 
     const draft = draftFromMessage(message, this.#options.maxImagesPerMessage);
     const [images, linkContents] = await Promise.all([
       Promise.all(
         draft.images.map(async (image) => {
-          const caption = this.#captionInBackground(message.channelId, message, image);
+          const caption = started.get(image.key) ?? this.#captionInBackground(message.channelId, message, image);
           return caption === undefined
             ? image
             : { ...image, caption: await withTimeout(caption, this.#options.captionWaitMs, null) };

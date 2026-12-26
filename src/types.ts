@@ -239,6 +239,7 @@ export type SevenTVEmoteInSet = {
   readonly timestamp: number;
   readonly data: {
     readonly animated: boolean;
+    readonly flags: number;
     readonly host: { readonly url: string; readonly files: readonly SevenTVEmoteFile[] };
   };
 };
@@ -298,6 +299,7 @@ export type AssetInfo = {
   readonly platform: Platform;
   readonly timestamp: number | undefined;
   readonly isSevenTVPersonal: boolean;
+  readonly resize?: (size: number) => AssetInfo;
 };
 export type DownloadedAsset = {
   readonly filename: string;

@@ -1,8 +1,6 @@
 /** @format */
 
-import type { Platform, AssetInfo } from '../../../../types.ts';
-import { sevenTVNotInSetToAsset } from '../../../modules/emote-matcher/emote-to-asset.ts';
-import { sevenTVUrlToSevenTVNotInSet } from '../platform-url-to-api-url.ts';
+import type { Platform } from '../../../../types.ts';
 
 export function maxPlatformSize(platform: Platform): number {
   if (platform === 'bttv' || platform === 'twitch') return 3;
@@ -24,22 +22,4 @@ export function emoteSizeChange(url: string, size: number, platform: Platform): 
   }
 
   return url;
-}
-
-export async function assetSizeChange(asset: AssetInfo, size: number): Promise<AssetInfo> {
-  const { url, platform } = asset;
-
-  if (platform === 'sevenInSet' || platform === 'sevenNotInSet') {
-    const emoteId = url.split('/').at(-2);
-    const sevenUrl = `https://7tv.app/emotes/${emoteId}`;
-    const sevenUrlToSevenNotInSet_ = await sevenTVUrlToSevenTVNotInSet(sevenUrl);
-    const sevenNotInSetToAsset_ =
-      sevenUrlToSevenNotInSet_ !== undefined ?
-        sevenTVNotInSetToAsset(sevenUrlToSevenNotInSet_, size)
-      : undefined;
-
-    return sevenNotInSetToAsset_ ?? asset;
-  }
-
-  return asset;
 }

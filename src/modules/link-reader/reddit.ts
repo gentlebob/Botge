@@ -99,16 +99,17 @@ function mediaOf({ url, secure_media: hosted, preview }: Post): LinkMedia[] {
 }
 
 async function fromArchive(id: string, timeoutMs: number): Promise<LinkRead | undefined> {
-  const { data } = await fetchJson<{ data?: Post[] }>(`${ARCHIVE}/posts/ids?ids=${id}`, timeoutMs);
+  const posts = fetchJson<{ data?: Post[] }>(`${ARCHIVE}/posts/ids?ids=${id}`, timeoutMs);
+  const comments = firstOf(`reddit comments ${id}`, async () => topComments(id, timeoutMs));
+  const { data } = await posts;
   const post = data?.[0];
   if (post?.title === undefined) return undefined;
 
   const text = clip(post.selftext ?? '', 500);
-  const comments = await firstOf(`reddit comments ${id}`, async () => topComments(id, timeoutMs));
   return {
     lines: [
       `${line(post.subreddit, post.author, post.title)}${text === '' ? '' : ` — ${text}`}`,
-      ...(comments ?? [])
+      ...((await comments) ?? [])
     ],
     media: mediaOf(post)
   };

@@ -62,6 +62,7 @@ type Setup = Readonly<{
   read?: (url: string) => Promise<LinkContent | undefined>;
   emojis?: readonly (readonly [string, string])[];
   prior?: string;
+  old?: readonly string[];
   reactions?: Record<string, unknown>;
 }>;
 
@@ -73,6 +74,7 @@ async function run({
   read,
   emojis = [],
   prior,
+  old = [],
   reactions
 }: Setup = {}): Promise<Ran> {
   const channelId = `c${nextId++}`;
@@ -98,7 +100,7 @@ async function run({
   };
   const database = new ChatDatabase(':memory:');
   const chat = new ChatService(database, undefined, options);
-  for (const filler of ['filler 0', 'filler 1']) await chat.ingest(fakeMessage(channelId, filler, 'u1'));
+  for (const filler of [...old, 'filler 0', 'filler 1']) await chat.ingest(fakeMessage(channelId, filler, 'u1'));
   if (prior !== undefined) await chat.ingest(fakeMessage(channelId, prior, SELF_ID), false);
 
   const react = vi.fn(async (): Promise<void> => {
@@ -231,5 +233,17 @@ describe('replies', () => {
     generateReplyMock.mockResolvedValue('word '.repeat(40));
     const { reply } = await run({ text: '@bot hi', mention: true, behavior: { maxReplyChars: 50 } });
     expect(sent(reply)).toBe(`${'word '.repeat(8)}word…`);
+  });
+});
+
+describe('prompt size', () => {
+  test('scores on recent messages, replies on everything', async () => {
+    const old = ['the goat is called gerald', ...Array.from({ length: 300 }, (_, i) => `chatter ${i}`)];
+    scored(false, null);
+    await run({ old });
+    expect((scoreReplyOpportunityMock.mock.lastCall?.[1] as { history: string }).history.split('\n')).toHaveLength(60);
+
+    await run({ old, mention: true, text: 'what was the goat again' });
+    expect((generateReplyMock.mock.lastCall?.[1] as { history: string }).history.split('\n')).toHaveLength(304);
   });
 });

@@ -24,6 +24,7 @@ import { logError } from '../../utils/public/log-error.ts';
 import type { ReadonlyOpenAI } from '../../types.ts';
 
 const RECENT_OWN_MESSAGES = 10;
+const SCORING_MESSAGES = 60;
 
 type TextChannel = OmitPartialGroupDMChannel<Message>['channel'];
 
@@ -117,7 +118,8 @@ export async function chatMessageCreateHandler(
   //    that came in meanwhile.
   const channelName = 'name' in channel ? channel.name : channelId;
   const context: ChatRequestContext = { openai, userId: message.author.id, channelId };
-  const prompt = (): ReturnType<ChatService['prompt']> => chat.prompt(channelId, message.guild, self);
+  const prompt = (pick?: Parameters<ChatService['prompt']>[3]): ReturnType<ChatService['prompt']> =>
+    chat.prompt(channelId, message.guild, self, pick);
   // The shared links that went into the reply prompt, to count as brought up once it is sent.
   let sharedIds: readonly number[] = [];
   const reply = async (): Promise<string> =>
@@ -143,7 +145,12 @@ export async function chatMessageCreateHandler(
   try {
     if (directMention) replyText = await reply();
     else {
-      scoring = await evaluateReply(context, prompt(), channelName, allowed);
+      scoring = await evaluateReply(
+        context,
+        prompt((entries) => entries.slice(-SCORING_MESSAGES)),
+        channelName,
+        allowed
+      );
       if (!linkPost && scoring?.shouldReply === true && scoring.score >= behavior.replyScoreThreshold)
         replyText = await reply();
     }

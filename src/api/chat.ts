@@ -101,7 +101,7 @@ async function sendChatPrompt(
   if (result.inputTokens !== undefined) updateCalibration(content, result.inputTokens);
 
   console.log(
-    `prompt (${result.inputTokens ?? '?'} tokens, ${result.cachedInputTokens ?? '?'} cached): ${content}\nResponse: ${reply}`
+    `prompt (${result.inputTokens ?? '?'} tokens, ${result.cachedInputTokens ?? '?'} cached, ${result.outputTokens ?? '?'} out): ${content}\nResponse: ${reply}`
   );
   return reply;
 }

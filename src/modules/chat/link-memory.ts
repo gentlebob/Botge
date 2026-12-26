@@ -139,13 +139,13 @@ export class LinkMemory {
           overlap: memory.keywords.filter((k) => recent.has(k)).length
         })
       )
-      .filter(
-        ({ memory, overlap }) =>
-          overlap > 0 && !visible.includes(memory.url) && seq >= (pauses?.get(memory.id)?.resumeAtSeq ?? 0)
-      )
+      .filter(({ memory, overlap }) => overlap > 0 && seq >= (pauses?.get(memory.id)?.resumeAtSeq ?? 0))
       .sort((a, b) => b.overlap - a.overlap || b.memory.importance - a.memory.importance || b.memory.id - a.memory.id)
-      .slice(0, RECALL_LIMIT)
-      .map(({ memory }) => memory);
+      .values()
+      .filter(({ memory }) => !visible.includes(memory.url))
+      .take(RECALL_LIMIT)
+      .map(({ memory }) => memory)
+      .toArray();
   }
 
   /** Count memories that were in a reply sent after message `seq`; pause the ones brought up often. */

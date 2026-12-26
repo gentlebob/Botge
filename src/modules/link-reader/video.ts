@@ -15,6 +15,7 @@ const FFMPEG_TIMEOUT_MS = 15_000;
 const MAX_WATCHES = 2;
 const FRAMES = 6;
 const MIN_FRAME_WIDTH = 160;
+const SEEK_OVER_SECONDS = 40;
 
 export const VIDEO_PROMPT =
   'This image is a contact sheet of one video, read left to right, top to bottom. Describe the video itself in one or two plain sentences, for a chat member who cannot watch it: what happens, and any on-screen text exactly. Never mention frames, grids, panels or numbering, and use no lists.';
@@ -114,6 +115,12 @@ async function grid(
   }
 }
 
+const tiled = (inputs: readonly string[], filters: readonly string[]): readonly string[] => [
+  ...inputs,
+  '-filter_complex',
+  `${filters.map((filter, i) => `[${i}:v]${filter},scale=320:-2[f${i}]`).join(';')};${filters.map((_, i) => `[f${i}]`).join('')}concat=n=${FRAMES}:v=1:a=0,tile=3x2`
+];
+
 /**
  * Six frames spread over an mp4, tiled 3x2 into one JPEG data URL for a vision model. Undefined
  * when ffmpeg is missing or fails, the video is over 30 MB, or the download runs out of time.
@@ -127,13 +134,33 @@ export async function watchVideo(url: string, timeoutMs: number): Promise<string
 
     const video = join(dir, 'video.mp4');
     await writeFile(video, bytes);
-    const probe = await run('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', video], {
-      timeout: Math.min(left(), FFMPEG_TIMEOUT_MS)
-    });
-    const seconds = Number(probe.stdout);
-    if (!(seconds > 0)) throw new Error(`No duration: ${probe.stdout.trim()}`);
+    const probe = await run(
+      'ffprobe',
+      ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'packet=pts_time:format=duration,start_time', '-of', 'json', video],
+      { timeout: Math.min(left(), FFMPEG_TIMEOUT_MS), maxBuffer: 16 * 1024 * 1024 }
+    );
+    const { format, packets = [] } = JSON.parse(probe.stdout) as {
+      readonly format?: { readonly duration?: string; readonly start_time?: string };
+      readonly packets?: readonly { readonly pts_time?: string }[];
+    };
+    const seconds = Number(format?.duration);
+    if (!(seconds > 0)) throw new Error(`No duration: ${format?.duration}`);
 
-    return ['-i', video, '-vf', `fps=${FRAMES}/${seconds},scale=320:-2,tile=3x2`];
+    const start = Number(format?.start_time ?? 0);
+    const times = packets.map(({ pts_time: pts }) => Number(pts) - start).sort((a, b) => a - b);
+    const slot = (time: number): number => (time * FRAMES) / seconds + 0.5;
+    const picks = Array.from({ length: FRAMES }, (_, n) =>
+      times.findLast((time) => Math.floor(slot(time) + 1e-6) <= n)
+    ).filter((time) => time !== undefined);
+    const tie =
+      !Number.isInteger(seconds * 1000) && times.some((time) => Math.abs(slot(time) - Math.round(slot(time))) < 1e-5);
+    if (seconds <= SEEK_OVER_SECONDS || tie || picks.length < FRAMES || picks.at(-1) === times.at(-1))
+      return ['-i', video, '-vf', `fps=${FRAMES}/${seconds},scale=320:-2,tile=3x2`];
+
+    return tiled(
+      picks.flatMap((time) => ['-threads', '1', '-ss', Math.max(0, time - 0.0005).toFixed(6), '-i', video]),
+      picks.map(() => 'trim=end_frame=1')
+    );
   });
 }
 
@@ -152,9 +179,7 @@ export async function watchStoryboard(spec: string, timeoutMs: number): Promise<
       })
     );
     const inputs = frames.flatMap(({ sheetUrl }) => ['-i', files[sheets.indexOf(sheetUrl)] ?? '']);
-    const cropped = frames.map(({ crop }, i) => `[${i}:v]${crop},scale=320:-2[f${i}]`);
-    const joined = frames.map((_, i) => `[f${i}]`).join('');
-    return [...inputs, '-filter_complex', `${cropped.join(';')};${joined}concat=n=${FRAMES}:v=1:a=0,tile=3x2`];
+    return tiled(inputs, frames.map(({ crop }) => crop));
   });
 }
 
