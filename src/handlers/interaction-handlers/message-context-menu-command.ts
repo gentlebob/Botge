@@ -11,18 +11,13 @@ import {
   type MessageContextMenuCommandInteraction
 } from 'discord.js';
 
-import type {
-  Quote,
-  ReadonlyEmbed,
-  ReadonlyAttachment,
-  OpenAIResponseInput,
-  OpenAIResponseInputImage
-} from '../../types.ts';
+import type { Quote, OpenAIResponseInput } from '../../types.ts';
 
 import { logError } from '../../utils/public/log-error.ts';
 import { createLlmResponse } from '../../api/llm.ts';
 import { llmConfig, withEmojiInstruction } from '../../api/config/llm-config.ts';
 
+import { draftFromMessage } from '../../modules/chat/message-to-entry.ts';
 import { CONTEXT_MENU_COMMAND_NAMES } from '../../modules/discord/commands.ts';
 import type { DatabaseManager } from '../../modules/bot/database-manager.ts';
 import type { ApiManager } from '../../modules/bot/api-manager.ts';
@@ -61,42 +56,24 @@ export function messageContextMenuCommandHandler(
           return;
         }
 
-        const { content } = interaction.targetMessage;
         const { explain } = llmConfig;
         const instructions = withEmojiInstruction(explain, explain.instructions);
 
-        const input = ((): OpenAIResponseInput => {
-          const inputText = ((): string => {
-            const content_ = content !== '' ? `"${content}"` : '';
-            return explain.prompt.replaceAll('{content}', () => content_);
-          })();
-
-          const inputImages = ((): OpenAIResponseInput | undefined => {
-            const { embeds, attachments } = interaction.targetMessage;
-
-            const embeds_ = embeds
-              .map((embed: ReadonlyEmbed) => embed.url)
-              .filter((embedUrl) => embedUrl !== null);
-            const imageUrls =
-              embeds_.length > 0 ?
-                embeds_
-              : attachments.map((attachment: ReadonlyAttachment) => attachment.url);
-            const images: OpenAIResponseInputImage[] = imageUrls.map((imageUrl) => ({
-              type: 'input_image',
-              image_url: imageUrl,
-              detail: explain.imageDetail
-            }));
-
-            return images.length > 0 ?
-                [
-                  { role: 'user', content: inputText },
-                  { role: 'user', content: images }
-                ]
-              : undefined;
-          })();
-
-          return inputImages ?? [{ role: 'user', content: inputText }];
-        })();
+        const { text, links, images } = draftFromMessage(interaction.targetMessage, Infinity);
+        const content = [text, ...links.flatMap(({ author, title, description }) => [author, title, description])]
+          .filter(Boolean)
+          .join('\n');
+        const input: OpenAIResponseInput = [
+          {
+            role: 'user',
+            content: explain.prompt.replaceAll('{content}', () => (content !== '' ? `"${content}"` : ''))
+          }
+        ];
+        if (images.length > 0)
+          input.push({
+            role: 'user',
+            content: images.map(({ url }) => ({ type: 'input_image', image_url: url, detail: explain.imageDetail }))
+          });
 
         const messageContent = await createLlmResponse(
           openai,

@@ -4,6 +4,7 @@ import { Collection, type Message, type OmitPartialGroupDMChannel } from 'discor
 import { afterEach, beforeEach, describe, expect, test, vi, type Mock } from 'vitest';
 
 import { ChatDatabase } from 'src/database/chat-database.ts';
+import { ChatHistory } from 'src/modules/chat/chat-history.ts';
 import { ChatService, type ChatServiceOptions } from 'src/modules/chat/chat-service.ts';
 import type { LinkContent } from 'src/modules/link-reader/link-reader.ts';
 
@@ -179,11 +180,36 @@ describe('reactions', () => {
     expect([reply.mock.calls.length, react.mock.calls.length]).toEqual([0, 0]);
   });
 
-  test.each(['🔥', 'Only a laugh, so I react.\n\n🔥'])('a mention gets a reaction instead of %j', async (answer) => {
-    generateReplyMock.mockResolvedValueOnce(answer);
+  test('a mention gets a reaction instead of a lone emoji', async () => {
+    generateReplyMock.mockResolvedValueOnce('🔥');
     const { reply, react } = await run({ text: '@bot lol nice', mention: true });
     expect(reply).not.toHaveBeenCalled();
     expect(react).toHaveBeenCalledExactlyOnceWith('🔥');
+  });
+
+  test('a mention can get a reaction whatever the cooldown and chance say', async () => {
+    generateReplyMock.mockResolvedValueOnce('🔥');
+    const { reply, react } = await run({ text: '@bot lol', mention: true, reactions: { chance: 0 } });
+    expect([reply.mock.calls.length, react.mock.calls.length]).toEqual([0, 1]);
+  });
+
+  test.each(['restart it\n🔥', 'restart it\n\n🔥'])('sends %j whole', async (answer) => {
+    generateReplyMock.mockResolvedValueOnce(answer);
+    const { reply } = await run({ text: '@bot why', mention: true });
+    expect(sent(reply)).toBe(answer);
+  });
+
+  test('answers the tag, not a message that came in after it', async () => {
+    const append: ChatHistory['append'] = Reflect.get(ChatHistory.prototype, 'append');
+    vi.spyOn(ChatHistory.prototype, 'append').mockImplementation(function (this: ChatHistory, channelId, draft) {
+      const entry = append.call(this, channelId, draft);
+      if (draft.text === '@bot why') append.call(this, channelId, { ...draft, messageId: 'later', text: 'too late' });
+      return entry;
+    });
+    await run({ text: '@bot why', mention: true });
+    const { history } = generateReplyMock.mock.calls[0]?.[1] as { history: string };
+    expect(history).toContain('why');
+    expect(history).not.toContain('too late');
   });
 
   test('offers only the configured custom emoji the guild has, and reacts with the id', async () => {

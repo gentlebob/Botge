@@ -18,9 +18,7 @@ import type {
   MessageActionRowComponentBuilder,
   ModalBuilder,
   ApplicationCommandOptionChoiceData,
-  ContextMenuCommandBuilder,
-  Embed,
-  Attachment
+  ContextMenuCommandBuilder
 } from 'discord.js';
 
 export type ReadonlyOpenAI = DeepReadonly<OpenAI>;
@@ -227,10 +225,7 @@ export type RepostDetectionEnabledConfig = {
   readonly activeChatChannels: readonly string[];
 };
 
-export type ReadonlyEmbed = DeepReadonly<Embed>;
-export type ReadonlyAttachment = DeepReadonly<Attachment>;
 export type OpenAIResponseInput = OpenAI.Responses.ResponseInput;
-export type OpenAIResponseInputImage = OpenAI.Responses.ResponseInputImage;
 
 export type Platform = 'sevenInSet' | 'sevenNotInSet' | 'bttv' | 'ffz' | 'twitch';
 

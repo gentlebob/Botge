@@ -125,7 +125,9 @@ export async function chatMessageCreateHandler(
       ? customEmojiIds(message.guild.id, reactions.customEmojis, [...message.guild.emojis.cache.values()])
       : [];
   // Decided before scoring, so a message that cannot react does not pay for reaction tokens.
-  const mayReact = reactions.enabled && canReact(channelId, Date.now(), reactions.cooldownSeconds, reactions.chance);
+  const mayReact =
+    reactions.enabled
+    && (directMention || canReact(channelId, Date.now(), reactions.cooldownSeconds, reactions.chance));
   if (linkPost && !mayReact) return;
   const allowed = mayReact ? allowedReactions(reactions.emojis, guildEmojis) : [];
 
@@ -135,7 +137,8 @@ export async function chatMessageCreateHandler(
   let sharedIds: readonly number[] = [];
   const reply = async (): Promise<string> =>
     withTyping(channel, async () => {
-      const replyPrompt = prompt();
+      // A tag is answered as of that tag, not whatever came in after it.
+      const replyPrompt = prompt((all) => (directMention ? all.filter(({ seq }) => seq <= entry.seq) : all));
       ({ sharedIds } = replyPrompt);
       const text = await generateReply(context, replyPrompt, directMention ? allowed : []);
       return behavior.maxReplyChars === undefined ? text : trimReply(text, behavior.maxReplyChars);
@@ -147,7 +150,7 @@ export async function chatMessageCreateHandler(
   try {
     if (directMention) {
       replyText = await reply();
-      if (mayReact) emoji = resolveReaction(replyText.split('\n').at(-1), reactions.emojis, guildEmojis);
+      if (mayReact) emoji = resolveReaction(replyText, reactions.emojis, guildEmojis);
       if (emoji !== undefined) replyText = undefined;
     } else {
       scoring = await evaluateReply(
