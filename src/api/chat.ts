@@ -118,10 +118,10 @@ export async function scoreReplyOpportunity(
   prompt: ChatPrompt,
   allowedReactions: readonly string[] = []
 ): Promise<ScoreReplyOpportunityResult> {
-  const { botName, systemPrompts } = chatConfig();
+  const { botName, systemPrompts, reactions } = chatConfig();
   const reactNote =
-    allowedReactions.length > 0 ?
-      ` If you will not reply, you may set "react" to one of [${allowedReactions.join(', ')}], else null. Prefer the :custom: emoji over the standard ones, and pick the one that fits how the last message and the group's reaction to it feel, e.g. a cringe post the group is enjoying gets :peepoCute:, a cursed or absurd one gets :WTF:.`
+    reactions.enabled && allowedReactions.length > 0 ?
+      ` Once that is decided, add a last field "react", which changes nothing about the others: the one of [${allowedReactions.join(', ')}] that fits the last message, or null for plain chat. ${reactions.prompt.join(' ')}`
     : '';
   const taskPrompt = `[Instructions]\n${FORMAT_NOTE}\n\n${systemPrompts.scoreReplyOpportunity}\n\nShould ${botName} reply to [Recent chat]? Respond with JSON only.${reactNote}`;
   const raw = await sendChatPrompt(context, prompt, taskPrompt);
@@ -168,10 +168,15 @@ export async function roastTagger(context: ChatRequestContext, history: string):
  */
 export async function generateReply(
   context: ChatRequestContext,
-  prompt: ChatPrompt
+  prompt: ChatPrompt,
+  allowedReactions: readonly string[] = []
 ): Promise<string> {
-  const { botName, systemPrompts, replyOptions } = chatConfig();
-  const taskPrompt = `[Instructions]\n${FORMAT_NOTE}\n\n${systemPrompts.generateReply}\n\nWrite your reply to the last message in [Recent chat] as ${botName}. Call people by their name from [Participants], never by @handle. Don't reuse a joke, callback or catchphrase from your own recent messages; find a new angle. One short sentence of at most 20 words, not a chain of clauses, without a "#id @handle:" prefix.`;
+  const { botName, systemPrompts, replyOptions, reactions } = chatConfig();
+  const reactNote =
+    reactions.enabled && allowedReactions.length > 0 ?
+      `\n\nIf the last message is only a laugh, thanks, agreement, a greeting or something to look at, react instead of replying: your whole output is then one of [${allowedReactions.join(', ')}], with no other text. ${reactions.prompt.join(' ')}`
+    : '';
+  const taskPrompt = `[Instructions]\n${FORMAT_NOTE}\n\n${systemPrompts.generateReply}\n\nWrite your reply to the last message in [Recent chat] as ${botName}. Call people by their name from [Participants], never by @handle. Don't reuse a joke, callback or catchphrase from your own recent messages; find a new angle. One short sentence of at most 20 words, not a chain of clauses, without a "#id @handle:" prefix.${reactNote}`;
 
   return await sendChatPrompt(context, prompt, taskPrompt, replyOptions);
 }

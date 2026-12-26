@@ -64,6 +64,7 @@ type Setup = Readonly<{
   prior?: string;
   old?: readonly string[];
   roast?: NonNullable<ChatServiceOptions['roast']>;
+  tagLeaderboard?: ChatServiceOptions['tagLeaderboard'] | null;
   reactions?: Record<string, unknown>;
 }>;
 
@@ -77,6 +78,7 @@ async function run({
   prior,
   old = [],
   roast,
+  tagLeaderboard = { chance: 0.2, cooldownMessages: 50 },
   reactions
 }: Setup = {}): Promise<Ran> {
   const channelId = `c${nextId++}`;
@@ -99,6 +101,7 @@ async function run({
     captionWaitMs: 0,
     maxImagesPerMessage: 4,
     linkReading: read === undefined ? undefined : { read, waitMs: 1000 },
+    tagLeaderboard: tagLeaderboard ?? undefined,
     roast
   };
   const database = new ChatDatabase(':memory:');
@@ -158,11 +161,12 @@ afterEach(() => {
 
 describe('reactions', () => {
   test.each([
-    ['replies, not reacts, when scoring says reply', true, '🔥', 1, 0],
-    ['reacts when not replying and the suggestion is valid', false, '🔥', 0, 1],
-    ['ignores a suggestion that is not allowed', false, 'not an emoji', 0, 0]
-  ])('%s', async (_name, shouldReply, suggestion, replies, reactions) => {
-    scored(shouldReply, suggestion, shouldReply ? 9 : 1);
+    ['replies, not reacts, when scoring says reply', true, 9, '🔥', 1, 0],
+    ['reacts when it wanted to reply but scored low', true, 1, '🔥', 0, 1],
+    ['stays quiet when it did not want to reply', false, 1, '🔥', 0, 0],
+    ['ignores a suggestion that is not allowed', true, 1, 'not an emoji', 0, 0]
+  ])('%s', async (_name, shouldReply, score, suggestion, replies, reactions) => {
+    scored(shouldReply, suggestion, score);
     const { reply, react } = await run();
     expect([reply.mock.calls.length, react.mock.calls.length]).toEqual([replies, reactions]);
     if (reactions > 0) expect(react).toHaveBeenCalledWith(suggestion);
@@ -175,8 +179,15 @@ describe('reactions', () => {
     expect([reply.mock.calls.length, react.mock.calls.length]).toEqual([0, 0]);
   });
 
+  test.each(['🔥', 'Only a laugh, so I react.\n\n🔥'])('a mention gets a reaction instead of %j', async (answer) => {
+    generateReplyMock.mockResolvedValueOnce(answer);
+    const { reply, react } = await run({ text: '@bot lol nice', mention: true });
+    expect(reply).not.toHaveBeenCalled();
+    expect(react).toHaveBeenCalledExactlyOnceWith('🔥');
+  });
+
   test('offers only the configured custom emoji the guild has, and reacts with the id', async () => {
-    scored(false, ':peepocute:', 1);
+    scored(true, ':peepocute:', 1);
     const { react } = await run({
       emojis: [
         ['peepoCute', '777'],
@@ -257,49 +268,41 @@ describe('tag leaderboard', () => {
     expect((await run({ mention: true })).send).not.toHaveBeenCalled();
   });
 
-  test('ranks by tags and waits 100 messages before showing again', async () => {
+  test('never follows a reply when it is off, but still counts', async () => {
     vi.spyOn(Math, 'random').mockReturnValue(0);
-    const { chat, channelId } = await run();
-    for (const id of ['u2', 'u1', 'u2']) chat.countTag('g1', id);
-    chat.countTag('g2', 'u3');
-    expect(await chat.tagLeaderboard('g1', [channelId])).toMatch(/\n🥇 <@u2> — 2 tags\n🥈 <@u1> — 1 tag$/);
-    expect(chat.leaderboardDue(channelId)).toBe(true);
-
-    for (let i = 0; i < 99; i++) await chat.ingest(fakeMessage(channelId, 'x', 'u1'));
-    expect(chat.leaderboardDue(channelId)).toBe(false);
-    await chat.ingest(fakeMessage(channelId, 'x', 'u1'));
-    expect(chat.leaderboardDue(channelId)).toBe(true);
+    const { send, chat, channelId } = await run({ mention: true, tagLeaderboard: null });
+    expect(send).not.toHaveBeenCalled();
+    expect(await chat.tags.show('g1', [channelId])).toContain('🥇 <@u1> — 1 tag');
   });
 
-  test('announces a new number one without the dice, once both have a real count', async () => {
-    vi.spyOn(Math, 'random').mockReturnValue(0.99);
+  test('ranks by tags and waits 50 messages before showing again', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0);
     const { chat, channelId } = await run();
-    const tag = (id: string, times: number): unknown[] =>
-      Array.from({ length: times }, () => chat.countTag('g1', id)).filter((id_) => id_ !== undefined);
+    for (const id of ['u2', 'u1', 'u2']) chat.tags.count('g1', id);
+    chat.tags.count('g2', 'u3');
+    expect(await chat.tags.show('g1', [channelId])).toMatch(/\n🥇 <@u2> — 2 tags\n🥈 <@u1> — 1 tag$/);
+    expect(chat.tags.due(channelId)).toBe(true);
 
-    expect(tag('u2', 1)).toEqual([]);
-    expect(tag('u3', 2)).toEqual([]);
-    expect(tag('u2', 9)).toEqual([]);
-    expect(tag('u3', 9)).toEqual(['u2']);
-    expect(chat.leaderboardDue(channelId)).toBe(false);
-    expect(chat.leaderboardDue(channelId, true)).toBe(true);
-    expect(chat.leaderboardDue(channelId, true)).toBe(false);
+    for (let i = 0; i < 49; i++) await chat.ingest(fakeMessage(channelId, 'x', 'u1'));
+    expect(chat.tags.due(channelId)).toBe(false);
+    await chat.ingest(fakeMessage(channelId, 'x', 'u1'));
+    expect(chat.tags.due(channelId)).toBe(true);
   });
 
   test('roasts only the top tagger, from their own messages, once per tag', async () => {
     const roast = vi.fn(async () => await Promise.resolve('Tags me more than their friends.'));
     const { chat, channelId } = await run({ roast });
-    for (const id of ['u1', 'u1', 'u2']) chat.countTag('g1', id);
+    for (const id of ['u1', 'u1', 'u2']) chat.tags.count('g1', id);
     await chat.ingest(fakeMessage(channelId, 'not mine', 'u2'));
 
-    const board = await chat.tagLeaderboard('g1', [channelId]);
+    const board = await chat.tags.show('g1', [channelId]);
     expect(board).toMatch(/🥇 <@u1> — 2 tags\n\*Tags me more than their friends\.\*\n🥈 <@u2> — 1 tag$/);
-    expect(await chat.tagLeaderboard('g1', [channelId])).toBe(board);
+    expect(await chat.tags.show('g1', [channelId])).toBe(board);
     expect(roast).toHaveBeenCalledExactlyOnceWith('u1', channelId, expect.not.stringContaining('not mine'));
 
-    chat.countTag('g1', 'u1');
+    chat.tags.count('g1', 'u1');
     roast.mockRejectedValueOnce(new Error('down'));
-    expect(await chat.tagLeaderboard('g1', [channelId])).toMatch(/🥇 <@u1> — 3 tags\n🥈/);
+    expect(await chat.tags.show('g1', [channelId])).toMatch(/🥇 <@u1> — 3 tags\n🥈/);
   });
 });
 

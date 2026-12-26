@@ -11,6 +11,7 @@ vi.mock('src/api/config/llm-config.ts', () => ({
       enabled: true,
       botName: 'Botge',
       options: {},
+      reactions: { enabled: true, prompt: [':om2: is for', 'funny.'] },
       systemPrompts: { scoreReplyOpportunity: 'Score it.', generateReply: 'Reply.' }
     }
   }
@@ -39,8 +40,8 @@ describe('scoreReplyOpportunity', () => {
 
   test('offers the allowed reactions only when there are some', async () => {
     await score('{}', [':om2:', '👀']);
-    expect(sentContent()).toContain('"react" to one of [:om2:, 👀]');
-    expect(sentContent()).toContain("how the last message and the group's reaction to it feel");
+    expect(sentContent()).toContain('the one of [:om2:, 👀]');
+    expect(sentContent()).toContain('or null for plain chat. :om2: is for funny.');
 
     await score('{}');
     expect(sentContent()).not.toContain('"react"');

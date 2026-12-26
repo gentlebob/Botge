@@ -540,7 +540,7 @@
             "reactions": {
               "type": "object",
               "additionalProperties": false,
-              "description": "React with an emoji instead of replying, when the scoring call picks one. No extra request. A message with a read link (see linkReading) gets a reaction, never a reply, unless it mentions the bot.",
+              "description": "React with an emoji when the bot wanted to reply but scored below replyScoreThreshold, or instead of answering a mention that needs no words. No extra request. A message with a read link (see linkReading) gets a reaction, never a reply, unless it mentions the bot.",
               "properties": {
                 "enabled": {
                   "type": "boolean",
@@ -570,6 +570,34 @@
                   "maximum": 1,
                   "default": 0.5,
                   "description": "Chance a valid suggestion, once past the cooldown, is acted on."
+                },
+                "prompt": {
+                  "type": "array",
+                  "items": { "type": "string" },
+                  "description": "How to pick a reaction, as lines joined by spaces. Say here what each custom emoji means."
+                }
+              },
+              "required": ["enabled"]
+            },
+
+            "tagLeaderboard": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "Now and then follow a reply to a mention with the board of who mentions the bot most. Off, tags still count and /tagger still shows it.",
+              "properties": {
+                "enabled": { "type": "boolean" },
+                "chance": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1,
+                  "default": 0.2,
+                  "description": "Chance the board follows a reply to a mention."
+                },
+                "cooldownMessages": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "default": 50,
+                  "description": "Least messages between two boards in a channel."
                 }
               },
               "required": ["enabled"]

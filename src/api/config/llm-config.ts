@@ -12,7 +12,8 @@ import type {
   LlmChatConfigJson,
   LlmChatLinkMemorySettings,
   LlmChatLinkReadingSettings,
-  LlmChatReactionsSettings
+  LlmChatReactionsSettings,
+  LlmChatTagLeaderboardSettings
 } from '../../types.ts';
 
 const DEFAULT_ENDPOINT_CONFIG: LlmEndpointConfig = {
@@ -117,8 +118,21 @@ function loadChatConfig(chat: LlmChatConfigJson | undefined): LlmChatConfig {
       chat.linkMemory
     ),
     reactions: feature<LlmChatReactionsSettings>(
-      { emojis: ['👀', '😂'], customEmojis: [], cooldownSeconds: 120, chance: 0.5 },
+      {
+        emojis: ['👀', '😂'],
+        customEmojis: [],
+        cooldownSeconds: 120,
+        chance: 0.5,
+        prompt: [
+          "Prefer the :custom: emoji over the standard ones, and pick the one that fits how the last message and the group's reaction to it feel,",
+          'e.g. a cringe post the group is enjoying gets :peepoCute:, a cursed or absurd one gets :WTF:.'
+        ]
+      },
       chat.reactions
+    ),
+    tagLeaderboard: feature<LlmChatTagLeaderboardSettings>(
+      { chance: 0.2, cooldownMessages: 50 },
+      chat.tagLeaderboard
     ),
     replyOptions: chat.replyOptions ?? {},
     activeChatChannels: chat.activeChatChannels,
