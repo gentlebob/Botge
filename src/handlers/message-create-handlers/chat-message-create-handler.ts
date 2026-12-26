@@ -25,7 +25,6 @@ import { logError } from '../../utils/public/log-error.ts';
 import type { ReadonlyOpenAI } from '../../types.ts';
 
 const RECENT_OWN_MESSAGES = 10;
-const SCORING_MESSAGES = 60;
 
 type TextChannel = OmitPartialGroupDMChannel<Message>['channel'];
 
@@ -156,12 +155,8 @@ export async function chatMessageCreateHandler(
       if (mayReact) emoji = resolveReaction(replyText, reactions.emojis, guildEmojis);
       if (emoji !== undefined) replyText = undefined;
     } else {
-      scoring = await evaluateReply(
-        context,
-        prompt((entries) => entries.slice(-SCORING_MESSAGES)),
-        channelName,
-        allowed
-      );
+      // Scores on the whole history, like the reply, so both requests share a cacheable prefix.
+      scoring = await evaluateReply(context, prompt(), channelName, allowed);
       if (mayReact && (linkPost || scoring?.shouldReply === true))
         emoji = resolveReaction(scoring?.react, reactions.emojis, guildEmojis);
       if (!linkPost && scoring?.shouldReply === true && scoring.score >= behavior.replyScoreThreshold)
@@ -184,10 +179,10 @@ export async function chatMessageCreateHandler(
     const { rateLimitEmoji } = behavior;
     if (rateLimitEmoji !== undefined && isRateLimited(error)) {
       const name = rateLimitEmoji.toLowerCase();
-      const emoji = message.guild?.emojis.cache.find((guildEmoji) => guildEmoji.name.toLowerCase() === name);
-      if (emoji === undefined) console.warn(`⚠️  No :${rateLimitEmoji}: emoji to react with in #${channelName}`);
+      const limitEmoji = message.guild?.emojis.cache.find((guildEmoji) => guildEmoji.name.toLowerCase() === name);
+      if (limitEmoji === undefined) console.warn(`⚠️  No :${rateLimitEmoji}: emoji to react with in #${channelName}`);
       else
-        await message.react(emoji.id).catch((reactError: unknown) => {
+        await message.react(limitEmoji.id).catch((reactError: unknown) => {
           logError(reactError, 'Failed to react');
         });
     }

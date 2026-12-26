@@ -381,11 +381,11 @@ describe('tag leaderboard', () => {
 });
 
 describe('prompt size', () => {
-  test('scores on recent messages, replies on everything', async () => {
+  test('scores and replies on the whole history', async () => {
     const old = ['the goat is called gerald', ...Array.from({ length: 300 }, (_, i) => `chatter ${i}`)];
     scored(false, null);
     await run({ old });
-    expect((scoreReplyOpportunityMock.mock.lastCall?.[1] as { history: string }).history.split('\n')).toHaveLength(60);
+    expect((scoreReplyOpportunityMock.mock.lastCall?.[1] as { history: string }).history.split('\n')).toHaveLength(304);
 
     await run({ old, mention: true, text: 'what was the goat again' });
     expect((generateReplyMock.mock.lastCall?.[1] as { history: string }).history.split('\n')).toHaveLength(304);
