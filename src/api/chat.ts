@@ -156,6 +156,13 @@ export async function judgeLink(
   return judgement;
 }
 
+export async function roastTagger(context: ChatRequestContext, history: string): Promise<string> {
+  const { botName, replyOptions } = chatConfig();
+  const taskPrompt = `[Instructions]\n${FORMAT_NOTE}\n\nYou are ${botName}, a witty and dry member of this Discord group chat. Every message in [Recent chat] is from the one person who tags you the most. Write the line under their name on the leaderboard of people who tag you: one dry sentence of at most 15 words that fits only this person, built on something specific they said or keep doing. Tease like a friend. No name, no emoji, no quotes.`;
+
+  return await sendChatPrompt(context, { history, participants: '' }, taskPrompt, replyOptions);
+}
+
 /**
  * Generate a reply to the last message of the history.
  */

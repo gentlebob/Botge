@@ -100,6 +100,8 @@ export async function chatMessageCreateHandler(
     return undefined;
   });
   if (entry === undefined) return;
+  const dethroned =
+    directMention && message.guildId !== null ? chat.countTag(message.guildId, message.author.id) : undefined;
   // A successfully read link gets a reaction, not a reply (a direct mention still replies).
   const linkPost = !directMention && entry.linkContents?.some((c) => c.unavailable !== true) === true;
 
@@ -197,6 +199,14 @@ export async function chatMessageCreateHandler(
 
     await chat.ingest(sent, false);
     chat.markMentioned(channelId, sharedIds);
+
+    if (!directMention || message.guildId === null || !chat.leaderboardDue(channelId, dethroned !== undefined))
+      return;
+    const crown = dethroned === undefined ? '' : `👑 <@${message.author.id}> took the top spot from <@${dethroned}>\n`;
+    await channel.send({
+      content: crown + (await chat.tagLeaderboard(message.guildId, [channelId])),
+      allowedMentions: { parse: [] }
+    });
   } catch (error) {
     logError(error, 'Failed to send');
   }

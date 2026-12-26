@@ -14,6 +14,7 @@ import {
 } from './chat-entry.ts';
 import { ChatHistory, type HistoryWatermarks } from './chat-history.ts';
 import { LinkMemory, renderShared, type LinkMemoryOptions, type Pause } from './link-memory.ts';
+import { LEADERBOARD_SIZE, tagLeaderboard } from './tag-leaderboard.ts';
 import type { LinkContent } from '../link-reader/link-reader.ts';
 import { VIDEO_PROMPT, watch } from '../link-reader/video.ts';
 import { logError } from '../../utils/public/log-error.ts';
@@ -33,9 +34,14 @@ export type ChatServiceOptions = {
     | undefined;
   // Undefined when link memory is off.
   readonly linkMemory?: LinkMemoryOptions | undefined;
+  readonly roast?: ((userId: string, channelId: string, history: string) => Promise<string>) | undefined;
 };
 
 const MAX_LINKS_PER_MESSAGE = 3;
+const LEADERBOARD_CHANCE = 0.05;
+const LEADERBOARD_COOLDOWN_MESSAGES = 100;
+const ROAST_MESSAGES = 60;
+const MIN_CROWN_TAGS = 10;
 
 // The fields of an entry that come from the message itself, and change when it's edited.
 type MessageContent = Pick<ChatEntryDraft, 'text' | 'mentions' | 'images' | 'links' | 'files'>;
@@ -99,6 +105,8 @@ export class ChatService {
   readonly #embedWaiters = new Map<string, (message: Readonly<Message>) => void>();
   // `${guildId}:${userId}` → last seen server nickname
   readonly #nicknames = new Map<string, string>();
+  readonly #leaderboardShownAt = new Map<string, number>();
+  readonly #roasts = new Map<string, { readonly key: string; readonly text: Promise<string | undefined> }>();
 
   public constructor(
     database: Readonly<ChatDatabase>,
@@ -163,6 +171,30 @@ export class ChatService {
     this.#linkMemory?.mentioned(channelId, ids, this.#history.entries(channelId).at(-1)?.seq ?? 0);
   }
 
+  public countTag(guildId: string, userId: string): string | undefined {
+    const before = this.#database.topTaggers(guildId, 1).at(0);
+    this.#database.countTag(guildId, userId);
+    const [after] = this.#database.topTaggers(guildId, 1);
+    return before === undefined || before.userId === after.userId || after.count < MIN_CROWN_TAGS
+      ? undefined
+      : before.userId;
+  }
+
+  public leaderboardDue(channelId: string, newLeader = false): boolean {
+    const seq = this.#history.entries(channelId).at(-1)?.seq ?? 0;
+    const shownAt = this.#leaderboardShownAt.get(channelId) ?? -Infinity;
+    if (seq - shownAt < LEADERBOARD_COOLDOWN_MESSAGES) return false;
+    if (!newLeader && Math.random() >= LEADERBOARD_CHANCE) return false;
+
+    this.#leaderboardShownAt.set(channelId, seq);
+    return true;
+  }
+
+  public async tagLeaderboard(guildId: string, channelIds: readonly string[]): Promise<string> {
+    const top = this.#database.topTaggers(guildId, LEADERBOARD_SIZE);
+    return tagLeaderboard(top, top.length === 0 ? undefined : await this.#roast(guildId, channelIds, top[0]));
+  }
+
   public linkMemoryPauses(channelId: string): ReadonlyMap<number, Pause> {
     return this.#linkMemory?.pauses(channelId) ?? new Map();
   }
@@ -225,6 +257,30 @@ export class ChatService {
       shared: renderShared(memories),
       sharedIds: memories.map(({ id }) => id)
     };
+  }
+
+  async #roast(
+    guildId: string,
+    channelIds: readonly string[],
+    { userId, count }: { readonly userId: string; readonly count: number }
+  ): Promise<string | undefined> {
+    const key = `${userId}:${count}`;
+    const known = this.#roasts.get(guildId);
+    if (known?.key === key) return known.text;
+
+    const entries = channelIds
+      .flatMap((id) => this.#history.entries(id))
+      .filter(({ author }) => author.id === userId)
+      .slice(-ROAST_MESSAGES);
+    if (this.#options.roast === undefined || entries.length === 0) return undefined;
+
+    const text = this.#options.roast(userId, channelIds[0], renderHistory(entries)).catch((error: unknown) => {
+      logError(error, 'Roasting the top tagger failed:');
+      this.#roasts.delete(guildId);
+      return undefined;
+    });
+    this.#roasts.set(guildId, { key, text });
+    return text;
   }
 
   #remember(guildId: string | null, channelId: string, entry: ChatEntry, moderator: boolean): void {

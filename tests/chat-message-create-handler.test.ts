@@ -54,7 +54,7 @@ const fakeMessage = (channelId: string, content: string, authorId: string, overr
     ...overrides
   }) as unknown as Message;
 
-type Ran = Readonly<{ react: Mock; reply: Mock; chat: ChatService; channelId: string }>;
+type Ran = Readonly<{ react: Mock; reply: Mock; send: Mock; chat: ChatService; channelId: string }>;
 type Setup = Readonly<{
   text?: string;
   mention?: boolean;
@@ -63,6 +63,7 @@ type Setup = Readonly<{
   emojis?: readonly (readonly [string, string])[];
   prior?: string;
   old?: readonly string[];
+  roast?: NonNullable<ChatServiceOptions['roast']>;
   reactions?: Record<string, unknown>;
 }>;
 
@@ -75,6 +76,7 @@ async function run({
   emojis = [],
   prior,
   old = [],
+  roast,
   reactions
 }: Setup = {}): Promise<Ran> {
   const channelId = `c${nextId++}`;
@@ -96,7 +98,8 @@ async function run({
     linkPreviewWaitMs: 0,
     captionWaitMs: 0,
     maxImagesPerMessage: 4,
-    linkReading: read === undefined ? undefined : { read, waitMs: 1000 }
+    linkReading: read === undefined ? undefined : { read, waitMs: 1000 },
+    roast
   };
   const database = new ChatDatabase(':memory:');
   const chat = new ChatService(database, undefined, options);
@@ -110,9 +113,11 @@ async function run({
     async (payload: { readonly content: string }) =>
       await Promise.resolve(fakeMessage(channelId, payload.content, SELF_ID))
   );
+  const send = vi.fn();
   const message = fakeMessage(channelId, text, 'u1', {
     channel: {
       id: channelId,
+      send,
       sendTyping: async (): Promise<void> => {
         await Promise.resolve();
       }
@@ -129,7 +134,7 @@ async function run({
   }) as OmitPartialGroupDMChannel<Message>;
 
   await chatMessageCreateHandler(message, chat, {} as never);
-  return { react, reply, chat, channelId };
+  return { react, reply, send, chat, channelId };
 }
 
 const scored = (shouldReply: boolean, react: unknown, score = 9): void => {
@@ -233,6 +238,68 @@ describe('replies', () => {
     generateReplyMock.mockResolvedValue('word '.repeat(40));
     const { reply } = await run({ text: '@bot hi', mention: true, behavior: { maxReplyChars: 50 } });
     expect(sent(reply)).toBe(`${'word '.repeat(8)}word…`);
+  });
+});
+
+describe('tag leaderboard', () => {
+  test('follows a reply to a mention, only when the dice allow it', async () => {
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0);
+    const { send } = await run({ mention: true });
+    expect(send).toHaveBeenCalledExactlyOnceWith({
+      content: expect.stringContaining('🥇 <@u1> — 1 tag') as string,
+      allowedMentions: { parse: [] }
+    });
+
+    scored(true, null);
+    expect((await run()).send).not.toHaveBeenCalled();
+
+    random.mockReturnValue(0.99);
+    expect((await run({ mention: true })).send).not.toHaveBeenCalled();
+  });
+
+  test('ranks by tags and waits 100 messages before showing again', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    const { chat, channelId } = await run();
+    for (const id of ['u2', 'u1', 'u2']) chat.countTag('g1', id);
+    chat.countTag('g2', 'u3');
+    expect(await chat.tagLeaderboard('g1', [channelId])).toMatch(/\n🥇 <@u2> — 2 tags\n🥈 <@u1> — 1 tag$/);
+    expect(chat.leaderboardDue(channelId)).toBe(true);
+
+    for (let i = 0; i < 99; i++) await chat.ingest(fakeMessage(channelId, 'x', 'u1'));
+    expect(chat.leaderboardDue(channelId)).toBe(false);
+    await chat.ingest(fakeMessage(channelId, 'x', 'u1'));
+    expect(chat.leaderboardDue(channelId)).toBe(true);
+  });
+
+  test('announces a new number one without the dice, once both have a real count', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.99);
+    const { chat, channelId } = await run();
+    const tag = (id: string, times: number): unknown[] =>
+      Array.from({ length: times }, () => chat.countTag('g1', id)).filter((id_) => id_ !== undefined);
+
+    expect(tag('u2', 1)).toEqual([]);
+    expect(tag('u3', 2)).toEqual([]);
+    expect(tag('u2', 9)).toEqual([]);
+    expect(tag('u3', 9)).toEqual(['u2']);
+    expect(chat.leaderboardDue(channelId)).toBe(false);
+    expect(chat.leaderboardDue(channelId, true)).toBe(true);
+    expect(chat.leaderboardDue(channelId, true)).toBe(false);
+  });
+
+  test('roasts only the top tagger, from their own messages, once per tag', async () => {
+    const roast = vi.fn(async () => await Promise.resolve('Tags me more than their friends.'));
+    const { chat, channelId } = await run({ roast });
+    for (const id of ['u1', 'u1', 'u2']) chat.countTag('g1', id);
+    await chat.ingest(fakeMessage(channelId, 'not mine', 'u2'));
+
+    const board = await chat.tagLeaderboard('g1', [channelId]);
+    expect(board).toMatch(/🥇 <@u1> — 2 tags\n\*Tags me more than their friends\.\*\n🥈 <@u2> — 1 tag$/);
+    expect(await chat.tagLeaderboard('g1', [channelId])).toBe(board);
+    expect(roast).toHaveBeenCalledExactlyOnceWith('u1', channelId, expect.not.stringContaining('not mine'));
+
+    chat.countTag('g1', 'u1');
+    roast.mockRejectedValueOnce(new Error('down'));
+    expect(await chat.tagLeaderboard('g1', [channelId])).toMatch(/🥇 <@u1> — 3 tags\n🥈/);
   });
 });
 

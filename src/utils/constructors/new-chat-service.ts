@@ -1,6 +1,6 @@
 /** @format */
 
-import { judgeLink } from '../../api/chat.ts';
+import { judgeLink, roastTagger } from '../../api/chat.ts';
 import { llmConfig } from '../../api/config/llm-config.ts';
 import { ImageCaptioner } from '../../api/image-captioner.ts';
 import type { ChatDatabase } from '../../database/chat-database.ts';
@@ -63,6 +63,7 @@ export function newChatService(
           waitMs: linkReading.timeoutSeconds * 1000
         }
       : undefined,
+    roast: async (userId, channelId, history) => roastTagger({ openai, userId, channelId }, history),
     linkMemory:
       linkMemory.enabled ?
         {

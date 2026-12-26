@@ -19,12 +19,14 @@ import { steamHandler } from '../../../handlers/command-handlers/steam.ts';
 import { clearHandler } from '../../../handlers/command-handlers/clear.ts';
 import { clipHandler } from '../../../handlers/command-handlers/clip.ts';
 import { reposterHandler } from '../../../handlers/command-handlers/reposter.ts';
+import { taggerHandler } from '../../../handlers/command-handlers/tagger.ts';
 
 import type { MessageBuilderManager } from '../../../modules/bot/message-builder-manager.ts';
 import type { DatabaseManager } from '../../../modules/bot/database-manager.ts';
 import type { ApiManager } from '../../../modules/bot/api-manager.ts';
 
 import { SLASH_COMMAND_NAMES } from '../../../modules/discord/commands.ts';
+import type { ChatService } from '../../../modules/chat/chat-service.ts';
 import type { Guild } from '../../../modules/discord/guild.ts';
 
 export type CommandHandler = (
@@ -37,7 +39,8 @@ export function createCommandHandlers(
   client: Client,
   messageBuilderManager: Readonly<MessageBuilderManager>,
   databaseManager: Readonly<DatabaseManager>,
-  apiManager: Readonly<ApiManager>
+  apiManager: Readonly<ApiManager>,
+  chat: Readonly<ChatService> | undefined
 ): Map<string, CommandHandler> {
   return new Map<string, CommandHandler>([
     [
@@ -79,6 +82,7 @@ export function createCommandHandlers(
     [SLASH_COMMAND_NAMES.poe2, steamHandler('2694490')],
     [SLASH_COMMAND_NAMES.clip, clipHandler(messageBuilderManager.twitchClipMessageBuilders)],
     [SLASH_COMMAND_NAMES.clear, clearHandler(client)],
-    [SLASH_COMMAND_NAMES.reposter, reposterHandler(databaseManager.repostDatabase)]
+    [SLASH_COMMAND_NAMES.reposter, reposterHandler(databaseManager.repostDatabase)],
+    [SLASH_COMMAND_NAMES.tagger, taggerHandler(chat)]
   ]);
 }

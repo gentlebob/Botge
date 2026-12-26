@@ -95,7 +95,8 @@
               "quote",
               "quotelist",
               "clear",
-              "reposter"
+              "reposter",
+              "tagger"
             ]
           },
 
@@ -117,7 +118,8 @@
             "quote",
             "quotelist",
             "clear",
-            "reposter"
+            "reposter",
+            "tagger"
           ],
 
           "description": "Slash commands to activate."
