@@ -61,6 +61,7 @@ const DEFAULT_IMAGE_CAPTIONS = {
 
 type BotgeConfigJson = {
   readonly llm?: {
+    readonly fallbacks?: LlmConfig['fallbacks'];
     readonly chatgpt?: Partial<LlmCommandConfig>;
     readonly explain?: Partial<LlmExplainConfig>;
     readonly chat?: LlmChatConfigJson;
@@ -150,6 +151,7 @@ function loadLlmConfig(): LlmConfig {
   const { llm } = JSON.parse(readFileSync(BOTGE_CONFIG_PATH, 'utf8')) as BotgeConfigJson;
 
   return {
+    fallbacks: llm?.fallbacks ?? [],
     chatgpt: mergeEndpointConfig(DEFAULT_COMMAND_CONFIG, llm?.chatgpt),
     explain: mergeEndpointConfig(DEFAULT_EXPLAIN_CONFIG, llm?.explain),
     chat: loadChatConfig(llm?.chat)

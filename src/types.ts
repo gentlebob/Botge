@@ -83,6 +83,8 @@ export type LlmEndpointConfig = {
   readonly sendSafetyIdentifier: boolean;
 };
 
+export type LlmFallbackConfig = Pick<LlmEndpointConfig, 'apiKeyEnv' | 'baseUrl' | 'model'>;
+
 // Endpoint, request and prompt settings of one LLM-backed command.
 export type LlmCommandConfig = LlmEndpointConfig & {
   readonly emojis: readonly string[];
@@ -203,6 +205,7 @@ export type LlmChatConfigJson =
 export type LlmChatConfig = { readonly enabled: false } | LlmChatEnabledConfig;
 
 export type LlmConfig = {
+  readonly fallbacks: readonly LlmFallbackConfig[];
   readonly chatgpt: LlmCommandConfig;
   readonly explain: LlmExplainConfig;
   readonly chat: LlmChatConfig;
