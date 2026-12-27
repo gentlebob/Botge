@@ -26,7 +26,7 @@ async function explain(target: object): Promise<Input> {
     {} as never,
     { openai: { explain: { ask } } } as never
   )({
-    commandName: 'ChatGPT Explain',
+    commandName: 'Explain',
     user: { id: 'u1' },
     channelId: 'c1',
     deferReply: vi.fn(),

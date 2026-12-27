@@ -47,7 +47,7 @@ export function messageContextMenuCommandHandler(
       : undefined;
 
     try {
-      if (interaction.commandName === CONTEXT_MENU_COMMAND_NAMES.chatGptExplain) {
+      if (interaction.commandName === CONTEXT_MENU_COMMAND_NAMES.explain) {
         const openai = apiManager.openai.explain;
 
         if (openai === undefined) {

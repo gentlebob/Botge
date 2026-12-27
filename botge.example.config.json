@@ -33,7 +33,7 @@
       "reposter"
     ],
 
-    "activeContextMenuCommands": ["ChatGPT Explain", "Translate", "Add Quote", "Remove Quote"]
+    "activeContextMenuCommands": ["Explain", "Translate", "Add Quote", "Remove Quote"]
   },
 
   "llm": {

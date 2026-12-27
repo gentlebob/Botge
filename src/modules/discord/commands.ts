@@ -41,7 +41,7 @@ export const SLASH_COMMAND_NAMES = {
 } as const;
 
 export const CONTEXT_MENU_COMMAND_NAMES = {
-  chatGptExplain: 'ChatGPT Explain',
+  explain: 'Explain',
   translate: 'Translate',
   addQuote: 'Add Quote',
   removeQuote: 'Remove Quote'
@@ -316,8 +316,8 @@ const clear: ReadonlySlashCommandOptionsOnlyBuilder = new SlashCommandBuilder()
   .setDescription('Clear messages in this channel.')
   .setContexts(InteractionContextType.Guild);
 
-const chatGptExplain: ReadonlyContextMenuCommandBuilder = new ContextMenuCommandBuilder()
-  .setName(CONTEXT_MENU_COMMAND_NAMES.chatGptExplain)
+const explain: ReadonlyContextMenuCommandBuilder = new ContextMenuCommandBuilder()
+  .setName(CONTEXT_MENU_COMMAND_NAMES.explain)
   .setType(ApplicationCommandType.Message)
   .setContexts(InteractionContextType.Guild, InteractionContextType.PrivateChannel);
 
@@ -372,7 +372,7 @@ export function getCommands(
 
   const activeContextMenuCommands = ((): readonly ReadonlyContextMenuCommandBuilder[] => {
     const activeContextMenuCommands_: ReadonlyContextMenuCommandBuilder[] = [
-      chatGptExplain,
+      explain,
       translateContextMenuCommand,
       addQuote,
       removeQuote

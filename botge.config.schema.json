@@ -131,10 +131,10 @@
           "items": {
             "type": "string",
 
-            "enum": ["ChatGPT Explain", "Translate", "Add Quote", "Remove Quote"]
+            "enum": ["Explain", "Translate", "Add Quote", "Remove Quote"]
           },
 
-          "default": ["ChatGPT Explain", "Translate", "Add Quote", "Remove Quote"],
+          "default": ["Explain", "Translate", "Add Quote", "Remove Quote"],
 
           "description": "Context menu commands to activate."
         }
@@ -157,7 +157,7 @@
       "type": "object",
       "additionalProperties": false,
 
-      "description": "OpenAI-compatible Responses API settings for /chatgpt, \"ChatGPT Explain\" and chat replies, configured separately for each. Omitted fields use the defaults.",
+      "description": "OpenAI-compatible Responses API settings for /chatgpt, \"Explain\" and chat replies, configured separately for each. Omitted fields use the defaults.",
 
       "$defs": {
         "promptLines": {
@@ -297,7 +297,7 @@
           "$ref": "#/properties/llm/$defs/command",
           "unevaluatedProperties": false,
 
-          "description": "Settings for the \"ChatGPT Explain\" context menu command. imageDetail (for the message's embeds and attachments) defaults to \"low\".",
+          "description": "Settings for the \"Explain\" context menu command. imageDetail (for the message's embeds and attachments) defaults to \"low\".",
 
           "properties": {
             "prompt": {
