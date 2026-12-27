@@ -18,7 +18,11 @@ import type { LinkContent } from 'src/modules/link-reader/link-reader.ts';
 const URL_A = 'https://example.com/a';
 type Served = { readonly chat: ChatService; readonly database: ChatDatabase };
 const noop = (): void => undefined;
-const GOOD: LinkJudgement = { importance: 8, summary: 'about cats', keywords: ['cats', 'keyboard'] };
+const GOOD: LinkJudgement = {
+  importance: 8,
+  summary: 'about cats',
+  keywords: ['cats', 'keyboard']
+};
 
 const entry = (seq: number, overrides: Partial<ChatEntry> = {}): ChatEntry =>
   ({
@@ -84,7 +88,11 @@ test('the database keeps a guild newest first, 200 at most, one row per URL', ()
   database.saveLinkMemory(row({ guildId: 'g2', handle: 'amy' }));
 
   const rows = database.loadLinkMemories('g1');
-  expect([rows.length, rows[0]?.url, rows.at(-1)?.url]).toEqual([200, 'https://e.com/204', 'https://e.com/5']);
+  expect([rows.length, rows[0]?.url, rows.at(-1)?.url]).toEqual([
+    200,
+    'https://e.com/204',
+    'https://e.com/5'
+  ]);
   expect(database.loadLinkMemories('g2').map(({ handle }) => handle)).toEqual(['amy']);
 });
 
@@ -109,20 +117,25 @@ describe('LinkMemory saving', () => {
     [7, false, 0.1, true],
     [5, true, 0.1, true],
     [6, false, 0.2, true]
-  ])('importance %s, moderator %s, poster wrote %s: saved %s', async (importance, moderator, share, saved) => {
-    const database = new ChatDatabase(':memory:');
-    const memory = new LinkMemory(database, options({ judge: judging({ ...GOOD, importance }) }));
-    const others = Array.from({ length: Math.round(1 / share) - 1 }, (_, n) =>
-      entry(n + 2, { author: { id: '2', handle: 'amy' } })
-    );
-    await consider(memory, { moderator, history: [linked, ...others] });
-    expect(database.loadLinkMemories('g1')).toHaveLength(saved ? 1 : 0);
-  });
+  ])(
+    'importance %s, moderator %s, poster wrote %s: saved %s',
+    async (importance, moderator, share, saved) => {
+      const database = new ChatDatabase(':memory:');
+      const memory = new LinkMemory(database, options({ judge: judging({ ...GOOD, importance }) }));
+      const others = Array.from({ length: Math.round(1 / share) - 1 }, (_, n) =>
+        entry(n + 2, { author: { id: '2', handle: 'amy' } })
+      );
+      await consider(memory, { moderator, history: [linked, ...others] });
+      expect(database.loadLinkMemories('g1')).toHaveLength(saved ? 1 : 0);
+    }
+  );
 
   test('saves under the poster; skips an unusable judgement and a message without a read link', async () => {
     const database = new ChatDatabase(':memory:');
     await consider(new LinkMemory(database, options()));
-    expect(database.loadLinkMemories('g1')).toMatchObject([{ handle: 'bob', url: URL_A, importance: 8 }]);
+    expect(database.loadLinkMemories('g1')).toMatchObject([
+      { handle: 'bob', url: URL_A, importance: 8 }
+    ]);
 
     const empty = new ChatDatabase(':memory:');
     await consider(new LinkMemory(empty, options({ judge: judging(undefined) })));
@@ -168,7 +181,8 @@ describe('LinkMemory recall', () => {
     return { database, memory: new LinkMemory(database, options(overrides)) };
   };
   const talk = (...texts: string[]): ChatEntry[] => texts.map((text, n) => entry(n + 1, { text }));
-  const urls = (memories: readonly { readonly url: string }[]): string[] => memories.map(({ url }) => url);
+  const urls = (memories: readonly { readonly url: string }[]): string[] =>
+    memories.map(({ url }) => url);
 
   test('needs a keyword of 3+ letters in the last 5 messages, in this guild, out of view', () => {
     const { memory } = setup([{ keywords: ['cats'] }, { url: 'https://e.com/b', guildId: 'g2' }]);
@@ -191,10 +205,10 @@ describe('LinkMemory recall', () => {
   });
 
   test('pauses after the allowed mentions, per channel and memory; returns after enough messages', () => {
-    const { database, memory } = setup([{ keywords: ['cats'] }, { url: 'https://e.com/b', keywords: ['cats'] }], {
-      pauseAfterMentions: 2,
-      pauseForMessages: 3
-    });
+    const { database, memory } = setup(
+      [{ keywords: ['cats'] }, { url: 'https://e.com/b', keywords: ['cats'] }],
+      { pauseAfterMentions: 2, pauseForMessages: 3 }
+    );
     const [first = 0] = database.loadLinkMemories('g1').map(({ id }) => id);
     const recalled = (last: number, channel = 'c1'): number =>
       memory.recall('g1', channel, talk(...Array<string>(last).fill('cats')), '').length;
@@ -246,9 +260,10 @@ describe('ChatService links', () => {
       linkReading: { read: web, waitMs: 1000, maxLinks: 3 },
       ...extra
     };
-    return { chat: new ChatService(database, captioner as ImageCaptioner | undefined, serviceOptions), database };
+    return { chat: new ChatService(database, captioner, serviceOptions), database };
   };
-  const history = (chat: Readonly<ChatService>): string[] => chat.prompt('c1', null, self).history.split('\n').slice(1);
+  const history = (chat: Readonly<ChatService>): string[] =>
+    chat.prompt('c1', null, self).history.split('\n').slice(1);
 
   test('puts what the links say under the message, skipping suppressed links and the bot’s own; stops waiting for a slow one', async () => {
     const read = vi.fn(web);
@@ -256,9 +271,14 @@ describe('ChatService links', () => {
     await chat.ingest(message('m1', `see ${URL_A} and <https://hidden.example/>`));
     await chat.ingest(message('m2', 'https://example.com/x'), false);
     expect(read).toHaveBeenCalledTimes(1);
-    expect(history(chat)).toEqual(['    [page] cats on keyboards', '#2 @bob: https://example.com/x']);
+    expect(history(chat)).toEqual([
+      '    [page] cats on keyboards',
+      '#2 @bob: https://example.com/x'
+    ]);
 
-    const slow = service({ linkReading: { read: async () => new Promise<undefined>(noop), waitMs: 20, maxLinks: 3 } });
+    const slow = service({
+      linkReading: { read: async () => new Promise<undefined>(noop), waitMs: 20, maxLinks: 3 }
+    });
     await slow.chat.ingest(message('m1', `see ${URL_A}`));
     expect(history(slow.chat)).toEqual([]);
   });
@@ -271,17 +291,27 @@ describe('ChatService links', () => {
         lines: ['[x post] look'],
         media: [
           { label: 'x image', url: 'https://pbs.twimg.com/p.jpg' },
-          { label: 'x video', url: 'https://pbs.twimg.com/t.jpg', before: '0:32', after: 'captions: hi' }
+          {
+            label: 'x video',
+            url: 'https://pbs.twimg.com/t.jpg',
+            before: '0:32',
+            after: 'captions: hi'
+          }
         ]
       });
     const captioner = (
       caption: (url: string) => string | null
     ): { readonly caption: Mock; readonly cached: () => undefined } => ({
-      caption: vi.fn(async (image: { readonly url: string }) => await Promise.resolve(caption(image.url))),
+      caption: vi.fn(
+        async (image: { readonly url: string }) => await Promise.resolve(caption(image.url))
+      ),
       cached: (): undefined => undefined
     });
     const ingest = async (captions: ReturnType<typeof captioner>): Promise<string[]> => {
-      const { chat } = service({ linkReading: { read: withMedia, waitMs: 1000, maxLinks: 3 } }, captions);
+      const { chat } = service(
+        { linkReading: { read: withMedia, waitMs: 1000, maxLinks: 3 } },
+        captions
+      );
       await chat.ingest(message('m1', `look ${URL_A}`));
       return history(chat);
     };
@@ -312,11 +342,15 @@ describe('ChatService links', () => {
   });
 
   describe('link memory', () => {
-    const memoryService = (judge: LinkMemoryOptions['judge'], overrides: Partial<LinkMemoryOptions> = {}): Served =>
-      service({ linkMemory: options({ judge, judgeCooldownSeconds: 0, ...overrides }) });
+    const memoryService = (
+      judge: LinkMemoryOptions['judge'],
+      overrides: Partial<LinkMemoryOptions> = {}
+    ): Served => service({ linkMemory: options({ judge, judgeCooldownSeconds: 0, ...overrides }) });
 
     test('remembers a posted link in the background; a moderator gets the bonus; a failing judge is harmless', async () => {
-      const { chat, database } = memoryService(judging({ ...GOOD, importance: 5 }), { saveThreshold: 8 });
+      const { chat, database } = memoryService(judging({ ...GOOD, importance: 5 }), {
+        saveThreshold: 8
+      });
       await chat.ingest(message('m1', `look ${URL_A}`));
       await chat.idle();
       expect(database.loadLinkMemories('g1')).toHaveLength(0);
@@ -332,7 +366,10 @@ describe('ChatService links', () => {
     });
 
     test('brings a remembered link back on topic, then pauses it once mentioned', async () => {
-      const { chat, database } = memoryService(judging(GOOD), { pauseAfterMentions: 1, pauseForMessages: 2 });
+      const { chat, database } = memoryService(judging(GOOD), {
+        pauseAfterMentions: 1,
+        pauseForMessages: 2
+      });
       database.saveLinkMemory(row({ url: 'https://e.com/old', keywords: ['cats', 'keyboard'] }));
       const shared = (): ReturnType<ChatService['prompt']> => chat.prompt('c1', guild, self);
 
