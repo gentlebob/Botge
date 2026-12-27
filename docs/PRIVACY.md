@@ -45,7 +45,7 @@ hosting environment.
 
 Botge sends data to third parties only when the corresponding feature or integration is enabled:
 
-- `/chatgpt` sends the supplied prompt and any supplied image URL to OpenAI. It also sends the
+- `/answer` sends the supplied prompt and any supplied image URL to OpenAI. It also sends the
   Discord user ID as OpenAI's `safety_identifier` for abuse detection. See
   [OpenAI's Privacy Policy](https://openai.com/policies/privacy-policy).
 - `/translate` sends the supplied text to DeepL.

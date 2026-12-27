@@ -26,7 +26,7 @@ export function messageContextMenuCommandHandler(apiManager: Readonly<ApiManager
 
         if (openai === undefined) {
           await defer;
-          await interaction.editReply('ChatGPT command is not available right now.');
+          await interaction.editReply('Explain is not available right now.');
           return;
         }
 

@@ -19,7 +19,7 @@ export function chatgptHandler(openai: ReadonlyOpenAI | undefined) {
     guild: Readonly<Guild>
   ): Promise<void> => {
     if (openai === undefined) {
-      await interaction.reply('ChatGPT command is not available right now.');
+      await interaction.reply('Answer is not available right now.');
       return;
     }
 
@@ -85,10 +85,10 @@ export function chatgptHandler(openai: ReadonlyOpenAI | undefined) {
       await defer;
       await interaction.editReply(reply);
     } catch (error) {
-      logError(error, 'Error at chatgpt');
+      logError(error, 'Error at answer');
 
       await defer;
-      await interaction.editReply('Failed to ChatGPT.');
+      await interaction.editReply('Failed to answer.');
     }
   };
 }

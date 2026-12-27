@@ -24,7 +24,7 @@ export const SLASH_COMMAND_NAMES = {
   emoteList: 'emotelist',
   clip: 'clip',
   addEmote: 'addemote',
-  chatGpt: 'chatgpt',
+  answer: 'answer',
   translate: 'translate',
   shortestUniqueSubstrings: 'shortestuniquesubstrings',
   transient: 'transient',
@@ -145,14 +145,14 @@ const addemote: ReadonlySlashCommandOptionsOnlyBuilder = new SlashCommandBuilder
     option.setName('name').setDescription('Add the emote with this name instead')
   );
 
-const chatgpt: ReadonlySlashCommandOptionsOnlyBuilder = new SlashCommandBuilder()
-  .setName(SLASH_COMMAND_NAMES.chatGpt)
-  .setDescription('Send a prompt to ChatGPT and receive a response')
+const answer: ReadonlySlashCommandOptionsOnlyBuilder = new SlashCommandBuilder()
+  .setName(SLASH_COMMAND_NAMES.answer)
+  .setDescription('Send a prompt to the AI and receive an answer')
   .addStringOption((option: ReadonlySlashCommandStringOption) =>
     option.setName('prompt').setDescription('The prompt to send').setRequired(true)
   )
   .addStringOption((option: ReadonlySlashCommandStringOption) =>
-    option.setName('image').setDescription('The link to an image for ChatGPT to analyse')
+    option.setName('image').setDescription('The link to an image for the AI to analyse')
   )
   .addStringOption((option: ReadonlySlashCommandStringOption) =>
     option
@@ -303,7 +303,7 @@ export function getCommands(
       emoteList,
       clip,
       addemote,
-      chatgpt,
+      answer,
       translate,
       shortestUniqueSubstrings,
       transient,

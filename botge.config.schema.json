@@ -83,7 +83,7 @@
               "emotelist",
               "clip",
               "addemote",
-              "chatgpt",
+              "answer",
               "translate",
               "shortestuniquesubstrings",
               "transient",
@@ -103,7 +103,7 @@
             "emotelist",
             "clip",
             "addemote",
-            "chatgpt",
+            "answer",
             "translate",
             "shortestuniquesubstrings",
             "transient",
@@ -151,7 +151,7 @@
       "type": "object",
       "additionalProperties": false,
 
-      "description": "OpenAI-compatible Responses API settings for /chatgpt, \"Explain\" and chat replies, configured separately for each. Omitted fields use the defaults.",
+      "description": "OpenAI-compatible Responses API settings for /answer, \"Explain\" and chat replies, configured separately for each. Omitted fields use the defaults.",
 
       "$defs": {
         "promptLines": {
@@ -287,7 +287,7 @@
           "$ref": "#/properties/llm/$defs/command",
           "unevaluatedProperties": false,
 
-          "description": "Settings for /chatgpt. instructions is dropped when the user picks \"No instruction\"; the emoji instruction is still sent. imageDetail defaults to \"auto\"."
+          "description": "Settings for /answer. instructions is dropped when the user picks \"No instruction\"; the emoji instruction is still sent. imageDetail defaults to \"auto\"."
         },
 
         "explain": {
