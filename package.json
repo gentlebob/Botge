@@ -47,6 +47,7 @@
     "ssh2": true
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
     "@discordjs/voice": "^0.19.2",
     "@twemoji/api": "^17.0.3",
     "deepl-node": "^1.29.0",

@@ -127,7 +127,7 @@ export async function chatMessageCreateHandler(
   // Decided before scoring, so a message that cannot react does not pay for reaction tokens.
   const mayReact =
     reactions.enabled
-    && (directMention || canReact(channelId, Date.now(), reactions.cooldownSeconds, reactions.chance));
+    && (directMention ? !entry.text.includes('?') : canReact(channelId, Date.now(), reactions.cooldownSeconds, reactions.chance));
   if (linkPost && !mayReact) return;
   const allowed = mayReact ? allowedReactions(reactions.emojis, guildEmojis) : [];
 

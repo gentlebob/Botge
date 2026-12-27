@@ -267,6 +267,25 @@
       },
 
       "properties": {
+        "fallbacks": {
+          "type": "array",
+          "default": [],
+
+          "description": "Providers to try in order when the configured one fails or answers nothing, for every feature. Skipped if its key is not set. Use models that accept image input. The base URL https://api.anthropic.com takes a Claude API key.",
+
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["apiKeyEnv", "baseUrl", "model"],
+
+            "properties": {
+              "apiKeyEnv": { "type": "string", "description": "Name of the environment variable holding the API key." },
+              "baseUrl": { "type": "string" },
+              "model": { "type": "string" }
+            }
+          }
+        },
+
         "chatgpt": {
           "$ref": "#/properties/llm/$defs/command",
           "unevaluatedProperties": false,

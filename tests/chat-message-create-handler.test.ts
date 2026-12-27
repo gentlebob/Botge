@@ -193,6 +193,13 @@ describe('reactions', () => {
     expect([reply.mock.calls.length, react.mock.calls.length]).toEqual([0, 1]);
   });
 
+  test('a question that tags the bot is never offered a reaction', async () => {
+    generateReplyMock.mockResolvedValueOnce('🔥');
+    const { react } = await run({ text: '@bot is it raining?', mention: true });
+    expect(generateReplyMock.mock.calls[0]?.[2]).toEqual([]);
+    expect(react).not.toHaveBeenCalled();
+  });
+
   test.each(['restart it\n🔥', 'restart it\n\n🔥'])('sends %j whole', async (answer) => {
     generateReplyMock.mockResolvedValueOnce(answer);
     const { reply } = await run({ text: '@bot why', mention: true });
