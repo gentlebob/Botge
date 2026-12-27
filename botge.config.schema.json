@@ -340,8 +340,28 @@
                 },
 
                 "generateReply": {
-                  "$ref": "#/properties/llm/$defs/promptLines",
-                  "description": "Instructions for writing the reply. Placed after the chat history so both requests share a cacheable prefix."
+                  "type": "array",
+                  "minItems": 1,
+
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+
+                    "properties": {
+                      "weight": {
+                        "type": "integer",
+                        "minimum": 1,
+
+                        "description": "How often this prompt is picked, relative to the others: weight 3 is picked three times as often as weight 1."
+                      },
+
+                      "prompt": { "$ref": "#/properties/llm/$defs/promptLines" }
+                    },
+
+                    "required": ["weight", "prompt"]
+                  },
+
+                  "description": "Instructions for writing the reply: one of these prompts is picked at random by weight for each reply. Placed after the chat history so both requests share a cacheable prefix."
                 }
               },
 

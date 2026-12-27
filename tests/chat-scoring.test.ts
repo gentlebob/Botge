@@ -2,7 +2,10 @@
 
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 
-const requestLlmMock = vi.hoisted(() => vi.fn());
+const { requestLlmMock, replyPromptMock } = vi.hoisted(() => ({
+  requestLlmMock: vi.fn(),
+  replyPromptMock: vi.fn(() => 'Reply.')
+}));
 
 vi.mock('src/api/llm.ts', () => ({ requestLlm: requestLlmMock }));
 vi.mock('src/api/config/llm-config.ts', () => ({
@@ -12,7 +15,7 @@ vi.mock('src/api/config/llm-config.ts', () => ({
       botName: 'Botge',
       options: {},
       reactions: { enabled: true, prompt: [':om2: is for', 'funny.'] },
-      systemPrompts: { scoreReplyOpportunity: 'Score it.', generateReply: 'Reply.' }
+      systemPrompts: { scoreReplyOpportunity: 'Score it.', generateReply: replyPromptMock }
     }
   }
 }));
@@ -75,6 +78,12 @@ describe('generateReply', () => {
     await generateReply(context, { ...prompt, ...(shared === undefined ? {} : { shared }) });
     return sentContent();
   };
+
+  test('picks a prompt anew for every reply', async () => {
+    replyPromptMock.mockReturnValueOnce('Be dry.').mockReturnValueOnce('Be loud.');
+    expect(await reply()).toContain('\n\nBe dry.\n\nWrite your reply');
+    expect(await reply()).toContain('\n\nBe loud.\n\nWrite your reply');
+  });
 
   test('puts the shared links after [Participants], before the task, and only when there are some', async () => {
     const plain = await reply();

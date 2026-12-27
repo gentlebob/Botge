@@ -166,6 +166,8 @@ export type LlmChatReactionsSettings = {
   readonly prompt: readonly string[];
 };
 
+export type Weighted<T> = { readonly value: T; readonly weight: number };
+
 type LlmChatSettings = {
   readonly enabled: true;
   readonly botName: string;
@@ -185,7 +187,8 @@ export type LlmChatEnabledConfig = LlmEndpointConfig
     readonly replyOptions: LlmRequestOptions;
     readonly systemPrompts: {
       readonly scoreReplyOpportunity: string;
-      readonly generateReply: string;
+      // Picks one of the configured prompts at random, by weight.
+      readonly generateReply: () => string;
     };
   };
 
@@ -208,7 +211,10 @@ export type LlmChatConfigJson =
         readonly replyOptions?: LlmRequestOptions;
         readonly systemPrompts: {
           readonly scoreReplyOpportunity: readonly string[];
-          readonly generateReply: readonly string[];
+          readonly generateReply: readonly {
+            readonly weight: number;
+            readonly prompt: readonly string[];
+          }[];
         };
       });
 

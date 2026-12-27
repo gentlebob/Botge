@@ -169,7 +169,8 @@ export async function roastTagger(context: ChatRequestContext, history: string):
 }
 
 /**
- * Generate a reply to the last message of the history.
+ * Generate a reply to the last message of the history, with one of the configured prompts picked
+ * at random by weight on every call.
  */
 export async function generateReply(
   context: ChatRequestContext,
@@ -181,7 +182,7 @@ export async function generateReply(
     reactions.enabled && allowedReactions.length > 0 ?
       `\n\nIf the last message is only a laugh, thanks, agreement, or a greeting, react instead of replying. A question or request usually gets words; react only when that alone answers it. When you react, your whole output is one of [${allowedReactions.join(', ')}], with no other text.\n${reactions.prompt.join('\n')}`
     : '';
-  const taskPrompt = `[Instructions]\n${FORMAT_NOTE}\n\n${systemPrompts.generateReply}\n\nWrite your reply to the last message in [Recent chat] as ${botName}. Call people by their name from [Participants], never by @handle. Write the message only, without a "#id @handle:" prefix.${reactNote}`;
+  const taskPrompt = `[Instructions]\n${FORMAT_NOTE}\n\n${systemPrompts.generateReply()}\n\nWrite your reply to the last message in [Recent chat] as ${botName}. Call people by their name from [Participants], never by @handle. Write the message only, without a "#id @handle:" prefix.${reactNote}`;
 
   return await sendChatPrompt(context, prompt, taskPrompt, replyOptions);
 }

@@ -2,6 +2,7 @@
 
 import { existsSync, readFileSync } from 'node:fs';
 
+import { weightedPicker } from '../../utils/public/weighted-picker.ts';
 import type {
   Feature,
   LlmConfig,
@@ -154,7 +155,12 @@ function loadChatConfig(chat: LlmChatConfigJson | undefined): LlmChatConfig {
     activeChatChannels: chat.activeChatChannels,
     systemPrompts: {
       scoreReplyOpportunity: prompt(chat.systemPrompts.scoreReplyOpportunity),
-      generateReply: prompt(chat.systemPrompts.generateReply)
+      generateReply: weightedPicker(
+        chat.systemPrompts.generateReply.map(({ weight, prompt: lines }) => ({
+          value: prompt(lines),
+          weight
+        }))
+      )
     }
   };
 }
