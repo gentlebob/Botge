@@ -202,7 +202,7 @@ function isForward(message: Readonly<Message>): boolean {
 }
 
 // A forwarded message's own content is empty; what was forwarded is in its snapshot.
-function contentSource(message: Readonly<Message>): MessageContentSource {
+export function contentSource(message: Readonly<Message>): MessageContentSource {
   const snapshot = isForward(message) ? message.messageSnapshots.first() : undefined;
   return snapshot ?? message;
 }

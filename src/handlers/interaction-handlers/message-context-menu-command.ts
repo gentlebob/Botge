@@ -8,11 +8,13 @@ import { logError } from '../../utils/public/log-error.ts';
 import { createLlmResponse } from '../../api/llm.ts';
 import { llmConfig, withEmojiInstruction } from '../../api/config/llm-config.ts';
 
-import { draftFromMessage } from '../../modules/chat/message-to-entry.ts';
+import { readMessage } from '../../modules/chat/read-message.ts';
 import { CONTEXT_MENU_COMMAND_NAMES } from '../../modules/discord/commands.ts';
 import type { ApiManager } from '../../modules/bot/api-manager.ts';
 
 const MAX_DISCORD_MESSAGE_LENGTH = 2000 as const;
+const FRAMES_NOTE =
+  'A picture of six tiles is one video or gif, in order, without its sound. Explain what happens in it, and never mention tiles or frames.';
 
 export function messageContextMenuCommandHandler(apiManager: Readonly<ApiManager>) {
   return async (interaction: MessageContextMenuCommandInteraction): Promise<void> => {
@@ -31,13 +33,7 @@ export function messageContextMenuCommandHandler(apiManager: Readonly<ApiManager
         const { explain } = llmConfig;
         const instructions = withEmojiInstruction(explain, explain.instructions);
 
-        const { text, links, images } = draftFromMessage(interaction.targetMessage, Infinity);
-        const content = [
-          text,
-          ...links.flatMap(({ author, title, description }) => [author, title, description])
-        ]
-          .filter(Boolean)
-          .join('\n');
+        const { text: content, pictures } = await readMessage(interaction.targetMessage);
         const input: OpenAIResponseInput = [
           {
             role: 'user',
@@ -46,14 +42,19 @@ export function messageContextMenuCommandHandler(apiManager: Readonly<ApiManager
             )
           }
         ];
-        if (images.length > 0)
+        if (pictures.length > 0)
           input.push({
             role: 'user',
-            content: images.map(({ url }) => ({
-              type: 'input_image',
-              image_url: url,
-              detail: explain.imageDetail
-            }))
+            content: [
+              ...(pictures.some((url) => url.startsWith('data:')) ?
+                [{ type: 'input_text' as const, text: FRAMES_NOTE }]
+              : []),
+              ...pictures.map((url) => ({
+                type: 'input_image' as const,
+                image_url: url,
+                detail: explain.imageDetail
+              }))
+            ]
           });
 
         const messageContent = await createLlmResponse(

@@ -159,11 +159,19 @@ export async function judgeLink(
   return judgement;
 }
 
+function finalMessage(raw: string): string {
+  return (raw.split(raw.includes('<reply>') ? '<reply>' : '\n\n').at(-1) ?? '')
+    .replace(/<\/reply>[^]*/, '')
+    .trim();
+}
+
 export async function roastTagger(context: ChatRequestContext, history: string): Promise<string> {
   const { systemPrompts, replyOptions } = chatConfig();
-  const taskPrompt = `[Instructions]\n${systemPrompts.format}\n\n${systemPrompts.roastTagger}`;
+  const taskPrompt = `[Instructions]\n${systemPrompts.format}\n\n${systemPrompts.roastTagger}\n\n${systemPrompts.replyOutput}`;
 
-  return await sendChatPrompt(context, { history, participants: '' }, taskPrompt, replyOptions);
+  return finalMessage(
+    await sendChatPrompt(context, { history, participants: '' }, taskPrompt, replyOptions)
+  );
 }
 
 /**
@@ -182,8 +190,5 @@ export async function generateReply(
     : '';
   const taskPrompt = `[Instructions]\n${systemPrompts.format}\n\n${systemPrompts.generateReply()}\n\n${systemPrompts.replyTask}${reactNote}\n\n${systemPrompts.replyOutput}`;
 
-  const raw = await sendChatPrompt(context, prompt, taskPrompt, replyOptions);
-  return (raw.split(raw.includes('<reply>') ? '<reply>' : '\n\n').at(-1) ?? '')
-    .replace(/<\/reply>[^]*/, '')
-    .trim();
+  return finalMessage(await sendChatPrompt(context, prompt, taskPrompt, replyOptions));
 }

@@ -100,6 +100,7 @@ describe('generateReply', () => {
   ])('sends only the message out of %j', async (text, sent) => {
     requestLlmMock.mockResolvedValue({ text });
     expect(await generateReply(context, prompt)).toBe(sent);
+    expect(await roastTagger(context, prompt.history)).toBe(sent);
   });
 
   test('picks a prompt anew for every reply', async () => {
@@ -137,5 +138,7 @@ test('judgeLink puts the criteria, taken literally, into its prompt', async () =
 test('roastTagger sends its prompt after the format note', async () => {
   requestLlmMock.mockResolvedValue({ text: 'dry' });
   expect(await roastTagger(context, '#1 @a: hi')).toBe('dry');
-  expect(sentContent()).toMatch(/\[Instructions\]\nHow to read\.\n\nRoast them\.$/);
+  expect(sentContent()).toMatch(
+    /\[Instructions\]\nHow to read\.\n\nRoast them\.\n\nUse <reply>\.$/
+  );
 });

@@ -39,7 +39,10 @@ const ask = async (): Promise<string> =>
       { role: 'user', content: 'hi' },
       {
         role: 'user',
-        content: [{ type: 'input_image', image_url: 'https://img.test/a.png', detail: 'low' }]
+        content: [
+          { type: 'input_image', image_url: 'https://img.test/a.png', detail: 'low' },
+          { type: 'input_image', image_url: 'data:image/jpeg;base64,QUJD', detail: 'low' }
+        ]
       }
     ],
     'Be concise.',
@@ -90,7 +93,8 @@ test('sends the same question and picture to Claude', async () => {
           role: 'user',
           content: [
             { type: 'text', text: 'hi' },
-            { type: 'image', source: { type: 'url', url: 'https://img.test/a.png' } }
+            { type: 'image', source: { type: 'url', url: 'https://img.test/a.png' } },
+            { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: 'QUJD' } }
           ]
         }
       ]
