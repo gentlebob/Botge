@@ -92,8 +92,6 @@
               "poe2",
               "settings",
               "pinglist",
-              "quote",
-              "quotelist",
               "clear",
               "reposter",
               "tagger"
@@ -115,8 +113,6 @@
             "poe2",
             "settings",
             "pinglist",
-            "quote",
-            "quotelist",
             "clear",
             "reposter",
             "tagger"
@@ -131,10 +127,10 @@
           "items": {
             "type": "string",
 
-            "enum": ["ChatGPT Explain", "Translate", "Add Quote", "Remove Quote"]
+            "enum": ["Explain", "Translate"]
           },
 
-          "default": ["ChatGPT Explain", "Translate", "Add Quote", "Remove Quote"],
+          "default": ["Explain", "Translate"],
 
           "description": "Context menu commands to activate."
         }
@@ -157,7 +153,7 @@
       "type": "object",
       "additionalProperties": false,
 
-      "description": "OpenAI-compatible Responses API settings for /chatgpt, \"ChatGPT Explain\" and chat replies, configured separately for each. Omitted fields use the defaults.",
+      "description": "OpenAI-compatible Responses API settings for /chatgpt, \"Explain\" and chat replies, configured separately for each. Omitted fields use the defaults.",
 
       "$defs": {
         "promptLines": {
@@ -279,7 +275,10 @@
             "required": ["apiKeyEnv", "baseUrl", "model"],
 
             "properties": {
-              "apiKeyEnv": { "type": "string", "description": "Name of the environment variable holding the API key." },
+              "apiKeyEnv": {
+                "type": "string",
+                "description": "Name of the environment variable holding the API key."
+              },
               "baseUrl": { "type": "string" },
               "model": { "type": "string" }
             }
@@ -297,7 +296,7 @@
           "$ref": "#/properties/llm/$defs/command",
           "unevaluatedProperties": false,
 
-          "description": "Settings for the \"ChatGPT Explain\" context menu command. imageDetail (for the message's embeds and attachments) defaults to \"low\".",
+          "description": "Settings for the \"Explain\" context menu command. imageDetail (for the message's embeds and attachments) defaults to \"low\".",
 
           "properties": {
             "prompt": {
@@ -341,8 +340,28 @@
                 },
 
                 "generateReply": {
-                  "$ref": "#/properties/llm/$defs/promptLines",
-                  "description": "Instructions for writing the reply. Placed after the chat history so both requests share a cacheable prefix."
+                  "type": "array",
+                  "contains": { "properties": { "weight": { "minimum": 1 } } },
+
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+
+                    "properties": {
+                      "weight": {
+                        "type": "integer",
+                        "minimum": 0,
+
+                        "description": "How often this prompt is picked, relative to the others: weight 3 is picked three times as often as weight 1. 0 turns the prompt off; at least one prompt needs a weight above 0."
+                      },
+
+                      "prompt": { "$ref": "#/properties/llm/$defs/promptLines" }
+                    },
+
+                    "required": ["weight", "prompt"]
+                  },
+
+                  "description": "Instructions for writing the reply: one of these prompts is picked at random by weight for each reply. Placed after the chat history so both requests share a cacheable prefix."
                 }
               },
 
@@ -410,6 +429,12 @@
                   "type": "integer",
                   "minimum": 20,
                   "description": "Unset: replies are sent as generated. Longer replies are cut at a word boundary with '…'."
+                },
+
+                "rateLimitEmoji": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Unset: no reaction. Name of a guild custom emoji (case-insensitive) to react with when reply generation fails with HTTP 429, such as a provider usage limit. Works whether or not reactions are enabled."
                 }
               },
 
@@ -514,6 +539,21 @@
                   "exclusiveMinimum": 0,
                   "default": 6,
                   "description": "How long a message waits for its links. Each request gets half, so a slow source falls back to the next."
+                },
+                "maxLinksPerMessage": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "default": 3,
+                  "description": "Most links read per message."
+                },
+                "watchVideos": {
+                  "type": "boolean",
+                  "default": true,
+                  "description": "Turn one video per message into a grid of six frames for the image captioner (downloads up to 30 MB; needs ffmpeg and imageCaptions). Off: only the video's poster is captioned."
+                },
+                "videoPrompt": {
+                  "$ref": "#/properties/llm/$defs/promptLines",
+                  "description": "Caption instructions sent with a video's frame grid."
                 }
               },
               "required": ["enabled"]
@@ -551,6 +591,10 @@
                   "minimum": 0,
                   "default": 5,
                   "description": "How many new messages a paused memory waits before it can come back."
+                },
+                "prompt": {
+                  "$ref": "#/properties/llm/$defs/promptLines",
+                  "description": "How the judge rates a link. The bot adds the post and the JSON answer format (importance, summary, keywords)."
                 }
               },
               "required": ["enabled"]
@@ -591,9 +635,8 @@
                   "description": "Chance a valid suggestion, once past the cooldown, is acted on."
                 },
                 "prompt": {
-                  "type": "array",
-                  "items": { "type": "string" },
-                  "description": "How to pick a reaction, as lines joined by spaces. Say here what each custom emoji means."
+                  "$ref": "#/properties/llm/$defs/promptLines",
+                  "description": "How to pick a reaction, added to the scoring instructions. The bot adds the \"react\" field and the list of allowed emoji. Name the server's emoji to steer it, e.g. \"a cursed or absurd post gets :WTF:\"."
                 }
               },
               "required": ["enabled"]

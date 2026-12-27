@@ -21,7 +21,11 @@ test('Send posts the clip for someone without saved Botge settings', async () =>
     channels: { cache: new Collection([['channel', channel]]) }
   } as unknown as Client;
   const interaction = {
-    customId: getCustomId(SEND_CLIP_BUTTON_BASE_CUSTOM_ID, TwitchClipMessageBuilder.messageBuilderType, 0),
+    customId: getCustomId(
+      SEND_CLIP_BUTTON_BASE_CUSTOM_ID,
+      TwitchClipMessageBuilder.messageBuilderType,
+      0
+    ),
     channelId: 'channel',
     guild: { members: { cache: new Collection([['bot', { id: 'bot' }]]) } },
     user: { id: 'person' },
@@ -29,7 +33,11 @@ test('Send posts the clip for someone without saved Botge settings', async () =>
   } as unknown as ButtonInteraction;
   const builders = {
     twitchClipMessageBuilders: [
-      { counter: 0, interaction: { user: { id: 'person' } }, currentWithSentBy: (): object => ({ content: 'clip' }) }
+      {
+        counter: 0,
+        interaction: { user: { id: 'person' } },
+        currentWithSentBy: (): object => ({ content: 'clip' })
+      }
     ]
   } as unknown as Readonly<MessageBuilderManager>;
 

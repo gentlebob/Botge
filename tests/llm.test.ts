@@ -37,7 +37,10 @@ const ask = async (): Promise<string> =>
     { model: 'main', options: {}, sessionHeader: 'x-session', sendSafetyIdentifier: true } as never,
     [
       { role: 'user', content: 'hi' },
-      { role: 'user', content: [{ type: 'input_image', image_url: 'https://img.test/a.png', detail: 'low' }] }
+      {
+        role: 'user',
+        content: [{ type: 'input_image', image_url: 'https://img.test/a.png', detail: 'low' }]
+      }
     ],
     'Be concise.',
     'u1',

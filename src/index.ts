@@ -28,7 +28,6 @@ import { BroadcasterNameAndPersonalEmoteSetsDatabase } from './database/broadcas
 import { PermittedRoleIdsDatabase } from './database/permitted-role-ids-database.ts';
 import { AddedEmotesDatabase } from './database/added-emotes-database.ts';
 import { PingsDatabase } from './database/pings-database.ts';
-import { QuotesDatabase } from './database/quotes-database.ts';
 import { RepostDatabase } from './database/repost-database.ts';
 import { UsersDatabase } from './database/users-database.ts';
 import { ChatDatabase } from './database/chat-database.ts';
@@ -85,7 +84,6 @@ const DATABASE_PATHS = {
   permitRoleIds: `${DATABASE_DIR}/permitRoleIds.sqlite`,
   broadcasterNameAndPersonalEmoteSets: `${DATABASE_DIR}/broadcasterNameAndPersonalEmoteSets.sqlite`,
   users: `${DATABASE_DIR}/users.sqlite`,
-  quote: `${DATABASE_DIR}/quote.sqlite`,
   repostDetection: `${DATABASE_DIR}/repostDetection.sqlite`,
   chat: `${DATABASE_DIR}/chat.sqlite`
 } as const;
@@ -186,7 +184,12 @@ const bot = await (async (): Promise<Readonly<Bot>> => {
     config: Pick<LlmCommandConfig, 'baseUrl' | 'headers'>
   ): ReadonlyOpenAI | undefined =>
     apiKey !== undefined ?
-      new OpenAI({ apiKey, baseURL: config.baseUrl, defaultHeaders: config.headers, timeout: 60_000 })
+      new OpenAI({
+        apiKey,
+        baseURL: config.baseUrl,
+        defaultHeaders: config.headers,
+        timeout: 60_000
+      })
     : undefined;
   const openai: LlmClients = {
     chatgpt: newLlmClient(llmApiKeys.chatgpt, llmConfig.chatgpt),
@@ -219,7 +222,6 @@ const bot = await (async (): Promise<Readonly<Bot>> => {
 
   const usersDatabase: Readonly<UsersDatabase> = new UsersDatabase(DATABASE_PATHS.users);
   const pingsDatabase: Readonly<PingsDatabase> = new PingsDatabase(DATABASE_PATHS.pings);
-  const quoteDatabase: Readonly<QuotesDatabase> = new QuotesDatabase(DATABASE_PATHS.quote);
   const repostDatabase: Readonly<RepostDatabase> = new RepostDatabase(
     DATABASE_PATHS.repostDetection,
     REPOST_WINDOW_MS
@@ -231,7 +233,6 @@ const bot = await (async (): Promise<Readonly<Bot>> => {
     broadcasterNameAndPersonalEmoteSetsDatabase,
     permittedRoleIdsDatabase,
     addedEmotesDatabase,
-    quoteDatabase,
     repostDatabase,
     pingsDatabase,
     usersDatabase,

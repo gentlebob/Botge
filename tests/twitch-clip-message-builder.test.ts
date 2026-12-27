@@ -41,7 +41,9 @@ describe('TwitchClipMessageBuilder', () => {
   );
 
   test('links to Twitch without an embed server', () => {
-    expect(twitchClipMessageBuilder.first()?.content).toBe('https://clips.twitch.tv/testClip0\n1/4');
+    expect(twitchClipMessageBuilder.first()?.content).toBe(
+      'https://clips.twitch.tv/testClip0\n1/4'
+    );
   });
 
   test('jumpToIdentifier exact', () => {

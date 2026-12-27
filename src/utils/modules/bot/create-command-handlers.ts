@@ -8,13 +8,11 @@ import { shortestUniqueSubstringsHandler } from '../../../handlers/command-handl
 import { addEmoteHandlerSevenTVNotInSet } from '../../../handlers/command-handlers/add-emote.ts';
 import { emoteListHandler } from '../../../handlers/command-handlers/emote.ts';
 import { findTheEmojiHandler } from '../../../handlers/command-handlers/find-the-emoji.ts';
-import { quoteListHandler } from '../../../handlers/command-handlers/quote-list.ts';
 import { transientHandler } from '../../../handlers/command-handlers/transient.ts';
 import { translateHandler } from '../../../handlers/command-handlers/translate.ts';
 import { pingListHandler } from '../../../handlers/command-handlers/ping-list.ts';
 import { chatgptHandler } from '../../../handlers/command-handlers/openai.ts';
 import { pingMeHandler } from '../../../handlers/command-handlers/ping-me.ts';
-import { quoteHandler } from '../../../handlers/command-handlers/quote.ts';
 import { steamHandler } from '../../../handlers/command-handlers/steam.ts';
 import { clearHandler } from '../../../handlers/command-handlers/clear.ts';
 import { clipHandler } from '../../../handlers/command-handlers/clip.ts';
@@ -53,10 +51,6 @@ export function createCommandHandlers(
     ],
     [SLASH_COMMAND_NAMES.emoteList, emoteListHandler(messageBuilderManager.emoteMessageBuilders)],
     [SLASH_COMMAND_NAMES.findTheEmoji, findTheEmojiHandler()],
-    [
-      SLASH_COMMAND_NAMES.quoteList,
-      quoteListHandler(databaseManager.quoteDatabase, messageBuilderManager.quoteMessageBuilders)
-    ],
     [SLASH_COMMAND_NAMES.transient, transientHandler()],
     [SLASH_COMMAND_NAMES.translate, translateHandler(apiManager.deepLClient)],
     [
@@ -78,7 +72,6 @@ export function createCommandHandlers(
         scheduledJobs
       )
     ],
-    [SLASH_COMMAND_NAMES.quote, quoteHandler(databaseManager.quoteDatabase)],
     [SLASH_COMMAND_NAMES.poe2, steamHandler('2694490')],
     [SLASH_COMMAND_NAMES.clip, clipHandler(messageBuilderManager.twitchClipMessageBuilders)],
     [SLASH_COMMAND_NAMES.clear, clearHandler(client)],

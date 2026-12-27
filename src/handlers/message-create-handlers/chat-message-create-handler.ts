@@ -16,6 +16,7 @@ import {
   allowedReactions,
   canReact,
   customEmojiIds,
+  isRateLimited,
   markReacted,
   renderEmojis,
   resolveReaction
@@ -25,7 +26,6 @@ import { logError } from '../../utils/public/log-error.ts';
 import type { ReadonlyOpenAI } from '../../types.ts';
 
 const RECENT_OWN_MESSAGES = 10;
-const SCORING_MESSAGES = 60;
 
 type TextChannel = OmitPartialGroupDMChannel<Message>['channel'];
 
@@ -96,14 +96,18 @@ export async function chatMessageCreateHandler(
   // 1. Add to the history, once its link previews and image captions are in.
   //    That can take a few seconds, so a mention shows typing already.
   const ingest = async (): Promise<ChatEntry> => chat.ingest(message);
-  const entry = await (directMention ? withTyping(channel, ingest) : ingest()).catch((error: unknown) => {
-    logError(error, 'Adding message to chat history failed:');
-    return undefined;
-  });
+  const entry = await (directMention ? withTyping(channel, ingest) : ingest()).catch(
+    (error: unknown) => {
+      logError(error, 'Adding message to chat history failed:');
+      return undefined;
+    }
+  );
   if (entry === undefined) return;
-  if (directMention && message.guildId !== null) chat.tags.count(message.guildId, message.author.id);
+  if (directMention && message.guildId !== null)
+    chat.tags.count(message.guildId, message.author.id);
   // A successfully read link gets a reaction, not a reply (a direct mention still replies).
-  const linkPost = !directMention && entry.linkContents?.some((c) => c.unavailable !== true) === true;
+  const linkPost =
+    !directMention && entry.linkContents?.some((c) => c.unavailable !== true) === true;
 
   // 2. Need a few messages of context before chiming in
   if (chat.historySize(channelId) < MIN_HISTORY_SIZE) return;
@@ -122,9 +126,11 @@ export async function chatMessageCreateHandler(
   const context: ChatRequestContext = { openai, userId: message.author.id, channelId };
   // Custom emoji name → id: names go in the scoring prompt, ids go to message.react.
   const guildEmojis =
-    reactions.enabled && message.guild
-      ? customEmojiIds(message.guild.id, reactions.customEmojis, [...message.guild.emojis.cache.values()])
-      : [];
+    reactions.enabled && message.guild ?
+      customEmojiIds(message.guild.id, reactions.customEmojis, [
+        ...message.guild.emojis.cache.values()
+      ])
+    : [];
   // Decided before scoring, so a message that cannot react does not pay for reaction tokens.
   const mayReact =
     reactions.enabled
@@ -141,7 +147,9 @@ export async function chatMessageCreateHandler(
   const reply = async (): Promise<string> =>
     withTyping(channel, async () => {
       // A tag is answered as of that tag, not whatever came in after it.
-      const replyPrompt = prompt((all) => (directMention ? all.filter(({ seq }) => seq <= entry.seq) : all));
+      const replyPrompt = prompt((all) =>
+        directMention ? all.filter(({ seq }) => seq <= entry.seq) : all
+      );
       ({ sharedIds } = replyPrompt);
       const text = await generateReply(context, replyPrompt, directMention ? allowed : []);
       return trimReply(text, behavior.maxReplyChars ?? 1900);
@@ -156,15 +164,15 @@ export async function chatMessageCreateHandler(
       if (mayReact) emoji = resolveReaction(replyText, reactions.emojis, guildEmojis);
       if (emoji !== undefined) replyText = undefined;
     } else {
-      scoring = await evaluateReply(
-        context,
-        prompt((entries) => entries.slice(-SCORING_MESSAGES)),
-        channelName,
-        allowed
-      );
+      // Scores on the whole history, like the reply, so both requests share a cacheable prefix.
+      scoring = await evaluateReply(context, prompt(), channelName, allowed);
       if (mayReact && (linkPost || scoring?.shouldReply === true))
         emoji = resolveReaction(scoring?.react, reactions.emojis, guildEmojis);
-      if (!linkPost && scoring?.shouldReply === true && scoring.score >= behavior.replyScoreThreshold)
+      if (
+        !linkPost
+        && scoring?.shouldReply === true
+        && scoring.score >= behavior.replyScoreThreshold
+      )
         replyText = await reply();
     }
 
@@ -180,6 +188,20 @@ export async function chatMessageCreateHandler(
     }
   } catch (error) {
     logError(error, 'Reply generation failed:');
+    // Out of LLM quota: say so with the configured emote instead of staying silent.
+    const { rateLimitEmoji } = behavior;
+    if (rateLimitEmoji !== undefined && isRateLimited(error)) {
+      const name = rateLimitEmoji.toLowerCase();
+      const limitEmoji = message.guild?.emojis.cache.find(
+        (guildEmoji) => guildEmoji.name.toLowerCase() === name
+      );
+      if (limitEmoji === undefined)
+        console.warn(`⚠️  No :${rateLimitEmoji}: emoji to react with in #${channelName}`);
+      else
+        await message.react(limitEmoji.id).catch((reactError: unknown) => {
+          logError(reactError, 'Failed to react');
+        });
+    }
     return;
   }
 

@@ -133,10 +133,7 @@ export function fromAttachments(attachments: readonly AttachmentLike[]): {
   return { images, files };
 }
 
-function embedImage(
-  asset: APIEmbedImage | undefined,
-  animated: boolean
-): ChatImage | undefined {
+function embedImage(asset: APIEmbedImage | undefined, animated: boolean): ChatImage | undefined {
   if (asset?.url === undefined) return undefined;
 
   return {

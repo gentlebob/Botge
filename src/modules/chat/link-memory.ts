@@ -10,7 +10,7 @@ export type LinkJudgement = {
   readonly keywords: readonly string[];
 };
 
-export type LinkMemoryOptions = LlmChatLinkMemorySettings & {
+export type LinkMemoryOptions = Omit<LlmChatLinkMemorySettings, 'prompt'> & {
   // Undefined when the answer is unusable.
   readonly judge: (channelId: string, entry: ChatEntry) => Promise<LinkJudgement | undefined>;
 };
@@ -32,10 +32,11 @@ const words = (text: string): string[] => text.toLowerCase().match(/[\p{L}\p{N}]
 /** Read the judge's JSON answer. Undefined when it is not usable. */
 export function parseJudgement(raw: string): LinkJudgement | undefined {
   try {
-    const { importance, summary, keywords } = JSON.parse(raw.replace(/```json|```/g, '').trim()) as Partial<
-      Record<keyof LinkJudgement, unknown>
-    >;
-    if (typeof importance !== 'number' || typeof summary !== 'string' || !Array.isArray(keywords)) return undefined;
+    const { importance, summary, keywords } = JSON.parse(
+      raw.replace(/```json|```/g, '').trim()
+    ) as Partial<Record<keyof LinkJudgement, unknown>>;
+    if (typeof importance !== 'number' || typeof summary !== 'string' || !Array.isArray(keywords))
+      return undefined;
 
     const topics = [...new Set(keywords.filter((k) => typeof k === 'string').flatMap(words))];
     const text = clip(summary, 200);
@@ -53,7 +54,9 @@ export function parseJudgement(raw: string): LinkJudgement | undefined {
 }
 
 export function renderShared(memories: readonly StoredLinkMemory[]): string {
-  return memories.map(({ handle, url, summary }) => `@${handle} shared ${url}: ${summary}`).join('\n');
+  return memories
+    .map(({ handle, url, summary }) => `@${handle} shared ${url}: ${summary}`)
+    .join('\n');
 }
 
 /**
@@ -102,7 +105,9 @@ export class LinkMemory {
     if (judgement === undefined) return;
 
     const posted = history.filter(({ author }) => author.id === entry.author.id).length;
-    const bonus = (moderator ? MODERATOR_BONUS : 0) + (posted >= history.length * ACTIVE_SHARE ? ACTIVE_BONUS : 0);
+    const bonus =
+      (moderator ? MODERATOR_BONUS : 0)
+      + (posted >= history.length * ACTIVE_SHARE ? ACTIVE_BONUS : 0);
     if (judgement.importance + bonus < this.#options.saveThreshold) return;
 
     this.#loaded.delete(guildId);
@@ -133,14 +138,19 @@ export class LinkMemory {
     const pauses = this.#pauses.get(channelId);
 
     return this.#memories(guildId)
-      .map(
-        (memory): Match => ({
-          memory,
-          overlap: memory.keywords.filter((k) => recent.has(k)).length
-        })
+      .map((memory): Match => ({
+        memory,
+        overlap: memory.keywords.filter((k) => recent.has(k)).length
+      }))
+      .filter(
+        ({ memory, overlap }) => overlap > 0 && seq >= (pauses?.get(memory.id)?.resumeAtSeq ?? 0)
       )
-      .filter(({ memory, overlap }) => overlap > 0 && seq >= (pauses?.get(memory.id)?.resumeAtSeq ?? 0))
-      .sort((a, b) => b.overlap - a.overlap || b.memory.importance - a.memory.importance || b.memory.id - a.memory.id)
+      .sort(
+        (a, b) =>
+          b.overlap - a.overlap
+          || b.memory.importance - a.memory.importance
+          || b.memory.id - a.memory.id
+      )
       .values()
       .filter(({ memory }) => !visible.includes(memory.url))
       .take(RECALL_LIMIT)
@@ -161,9 +171,9 @@ export class LinkMemory {
       const count = (resumeAtSeq === undefined ? mentions : 0) + 1;
       pauses.set(
         id,
-        count >= this.#options.pauseAfterMentions
-          ? { mentions: count, resumeAtSeq: seq + this.#options.pauseForMessages }
-          : { mentions: count }
+        count >= this.#options.pauseAfterMentions ?
+          { mentions: count, resumeAtSeq: seq + this.#options.pauseForMessages }
+        : { mentions: count }
       );
     }
   }

@@ -23,9 +23,9 @@ You are responsible for any text, data, links, images, media, or other material 
 reference, save, or cause Botge to process (“User Content”). You must have the rights and
 permissions required to submit and use that User Content.
 
-Botge may process User Content to provide commands and integrations, including storing saved quotes,
-scheduling ping messages, translating text, generating AI responses, and indexing chat
-messages when optional chat features are enabled. These activities are described in the
+Botge may process User Content to provide commands and integrations, including scheduling ping
+messages, translating text, generating AI responses, and indexing chat messages when optional chat
+features are enabled. These activities are described in the
 [Privacy Policy](https://github.com/MrewyOrg/Botge/blob/main/docs/PRIVACY.md).
 
 ## Prohibited Content
@@ -44,15 +44,13 @@ Violation of this section may result in suspension or termination of access to a
 
 ## Saved content and third-party integrations
 
-When you use a command that saves quotes, the operator may store the relevant content, name, and
-date-added information until it is removed by the applicable command or the operator.
 Scheduled ping data is normally removed after the ping is delivered. The Software does not guarantee
 a particular retention period.
 
 Optional features can send User Content, identifiers, or URLs to third-party services, including
-OpenAI and other AI providers, DeepL, Twitch, Reddit, and other configured providers. Those
-services have their own terms and privacy policies. Do not submit content to an integration unless
-you are authorized to do so and accept the risks of that processing.
+OpenAI and other AI providers, DeepL, Twitch, Reddit, and other configured providers. Those services
+have their own terms and privacy policies. Do not submit content to an integration unless you are
+authorized to do so and accept the risks of that processing.
 
 Botge does not guarantee that third-party services will be available, accurate, secure, or
 compatible with the Software. AI-generated or translated output may be incomplete, inaccurate, or

@@ -9,10 +9,7 @@ type StoredEntry = {
   readonly rawTokens: number; // uncalibrated estimate, see calibrateTokens()
 };
 
-export type HistoryWatermarks = {
-  readonly highTokens: number;
-  readonly lowTokens: number;
-};
+export type HistoryWatermarks = { readonly highTokens: number; readonly lowTokens: number };
 
 function toStored(entry: ChatEntry): StoredEntry {
   return { entry, rawTokens: estimateTokensRaw(renderEntry(entry, 0)) };
@@ -71,10 +68,10 @@ export class ChatHistory {
     const buffer = this.#buffers.get(channelId) ?? [];
     const seq = this.#nextSeq.get(channelId) ?? 1;
     const replyToSeq =
-      draft.replyToMessageId === null ? null : (
-        (buffer.find((stored) => stored.entry.messageId === draft.replyToMessageId)?.entry.seq
-        ?? null)
-      );
+      draft.replyToMessageId === null ?
+        null
+      : (buffer.find((stored) => stored.entry.messageId === draft.replyToMessageId)?.entry.seq
+        ?? null);
 
     const entry: ChatEntry = { ...draft, seq, replyToSeq };
     buffer.push(toStored(entry));

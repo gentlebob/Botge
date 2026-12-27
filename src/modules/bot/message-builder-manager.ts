@@ -4,7 +4,6 @@ import type { PingForPingListMessageBuilder } from '../message-builders/ping-for
 import type { PingForPingMeMessageBuilder } from '../message-builders/ping-for-ping-me-message-builder.ts';
 import type { TwitchClipMessageBuilder } from '../message-builders/twitch-clip-message-builder.ts';
 import type { EmoteMessageBuilder } from '../message-builders/emote-message-builder.ts';
-import type { QuoteMessageBuilder } from '../message-builders/quote-message-builder.ts';
 
 const CLEANUP_MINUTES = 10 as const;
 
@@ -13,7 +12,6 @@ export class MessageBuilderManager {
   readonly #pingForPingMeMessageBuilders: Readonly<PingForPingMeMessageBuilder>[] = [];
   readonly #twitchClipMessageBuilders: Readonly<TwitchClipMessageBuilder>[] = [];
   readonly #emoteMessageBuilders: Readonly<EmoteMessageBuilder>[] = [];
-  readonly #quoteMessageBuilders: Readonly<QuoteMessageBuilder>[] = [];
 
   public get pingForPingListMessageBuilders(): Readonly<PingForPingListMessageBuilder>[] {
     return this.#pingForPingListMessageBuilders;
@@ -27,9 +25,6 @@ export class MessageBuilderManager {
   public get emoteMessageBuilders(): Readonly<EmoteMessageBuilder>[] {
     return this.#emoteMessageBuilders;
   }
-  public get quoteMessageBuilders(): Readonly<QuoteMessageBuilder>[] {
-    return this.#quoteMessageBuilders;
-  }
 
   public cleanupMessageBuilders(): void {
     const timeNow = Date.now();
@@ -39,7 +34,6 @@ export class MessageBuilderManager {
 
     this.#cleanupMessageBuilders(this.#twitchClipMessageBuilders, timeNow);
     this.#cleanupMessageBuilders(this.#emoteMessageBuilders, timeNow);
-    this.#cleanupMessageBuilders(this.#quoteMessageBuilders, timeNow);
   }
 
   #cleanupMessageBuilders(
@@ -47,7 +41,6 @@ export class MessageBuilderManager {
       | Readonly<PingForPingListMessageBuilder>
       | Readonly<TwitchClipMessageBuilder>
       | Readonly<EmoteMessageBuilder>
-      | Readonly<QuoteMessageBuilder>
     )[],
     timeNow: number
   ): void {

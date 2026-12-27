@@ -290,8 +290,7 @@ export class Bot {
           emoteMatcher,
           twitchClipsMeilisearchIndex,
           uniqueCreatorNames,
-          uniqueGameIds,
-          this.#databaseManager
+          uniqueGameIds
         )(interaction);
         return;
       }
@@ -319,7 +318,7 @@ export class Bot {
       }
 
       if (interaction.isMessageContextMenuCommand()) {
-        void messageContextMenuCommandHandler(this.#databaseManager, this.#apiManager)(interaction);
+        void messageContextMenuCommandHandler(this.#apiManager)(interaction);
         return;
       }
 

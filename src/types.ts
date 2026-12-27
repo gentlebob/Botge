@@ -106,6 +106,8 @@ type LlmChatBehavior = {
   readonly repeatThreshold?: number;
   // Replies are cut to this many characters; unset = sent as generated.
   readonly maxReplyChars?: number;
+  // Guild emoji name (case-insensitive) to react with when reply generation hits a 429; unset = no reaction.
+  readonly rateLimitEmoji?: string;
 };
 
 // Describing the images posted in chat, so the chat model can follow them.
@@ -127,6 +129,11 @@ export type LlmChatLinkReadingSettings = {
   readonly sites: readonly LinkSite[];
   // How long a message waits for its links; each request gets half, so a slow source falls back.
   readonly timeoutSeconds: number;
+  readonly maxLinksPerMessage: number;
+  // Turn one video per message into a frame grid for the captioner (needs ffmpeg); else only its poster is captioned.
+  readonly watchVideos: boolean;
+  // Caption prompt for a video's frame grid, as lines.
+  readonly videoPrompt: readonly string[];
 };
 
 export type LlmChatLinkMemorySettings = {
@@ -137,6 +144,8 @@ export type LlmChatLinkMemorySettings = {
   // A memory brought up this often in a channel is paused until this many messages came in.
   readonly pauseAfterMentions: number;
   readonly pauseForMessages: number;
+  // How the judge rates a link, as lines; the JSON answer format is added by the bot.
+  readonly prompt: readonly string[];
 };
 
 export type LlmChatTagLeaderboardSettings = {
@@ -153,8 +162,11 @@ export type LlmChatReactionsSettings = {
   readonly cooldownSeconds: number;
   // Chance a valid suggestion is acted on.
   readonly chance: number;
+  // How to pick a reaction, as lines; the "react" field and the allowed list are added by the bot.
   readonly prompt: readonly string[];
 };
+
+export type Weighted<T> = { readonly value: T; readonly weight: number };
 
 type LlmChatSettings = {
   readonly enabled: true;
@@ -175,7 +187,8 @@ export type LlmChatEnabledConfig = LlmEndpointConfig
     readonly replyOptions: LlmRequestOptions;
     readonly systemPrompts: {
       readonly scoreReplyOpportunity: string;
-      readonly generateReply: string;
+      // Picks one of the configured prompts at random, by weight.
+      readonly generateReply: () => string;
     };
   };
 
@@ -198,7 +211,10 @@ export type LlmChatConfigJson =
         readonly replyOptions?: LlmRequestOptions;
         readonly systemPrompts: {
           readonly scoreReplyOpportunity: readonly string[];
-          readonly generateReply: readonly string[];
+          readonly generateReply: readonly {
+            readonly weight: number;
+            readonly prompt: readonly string[];
+          }[];
         };
       });
 
@@ -354,12 +370,6 @@ export type RepostEntry = {
 
 export type ReposterCount = { readonly userId: string; readonly count: number };
 
-export type Quote = {
-  readonly content: string;
-  readonly name: string;
-  readonly dateAdded: Readonly<Date>;
-};
-
 export type EmoteMessageBuilderTransformFunctionReturnType = {
   readonly embeds: readonly ReadonlyEmbedBuilder[];
   readonly components: readonly ReadonlyActionRowBuilderMessageActionRowComponentBuilder[];
@@ -376,11 +386,6 @@ export type PingForPingMeMessageBuilderTransformFunctionReturnType = {
 };
 
 export type PingForPingListMessageBuilderTransformFunctionReturnType = {
-  readonly embeds: readonly ReadonlyEmbedBuilder[];
-  readonly components: readonly ReadonlyActionRowBuilderMessageActionRowComponentBuilder[];
-};
-
-export type QuoteMessageBuilderTransformFunctionReturnType = {
   readonly embeds: readonly ReadonlyEmbedBuilder[];
   readonly components: readonly ReadonlyActionRowBuilderMessageActionRowComponentBuilder[];
 };

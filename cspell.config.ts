@@ -29,7 +29,10 @@ const cSpellSettings: Readonly<CSpellSettings> = defineConfig({
     '.git/HEAD',
     '.git/index',
     '.git/ORIG_HEAD',
-    '.git/packed-refs'
+    '.git/packed-refs',
+
+    // Captured pages and API responses
+    'tests/fixtures'
   ],
 
   words: [
@@ -40,6 +43,17 @@ const cSpellSettings: Readonly<CSpellSettings> = defineConfig({
     'relock',
     'captioner',
     'gifv',
+    'repost',
+    'reposts',
+    'reposted',
+    'reposter',
+    'reposters',
+    'spoilered',
+    'unvalidated',
+    'unconfigured',
+    'recognised',
+    'unstub',
+    'Jaccard',
 
     // Names
     'Botge',
@@ -58,6 +72,7 @@ const cSpellSettings: Readonly<CSpellSettings> = defineConfig({
     'tpad',
     'settb',
     'hstack',
+    'lavfi',
     'libwebp',
     'ffprobe',
     'noprint',
@@ -119,7 +134,19 @@ const cSpellSettings: Readonly<CSpellSettings> = defineConfig({
     'selftext',
     'subreddit',
     'peepocute',
-    'catsigh'
+    'catsigh',
+    'fixupx',
+    'girlcockx',
+    'rxddit',
+    'vxreddit',
+    'youtu',
+    'twimg',
+    'oginstagram',
+    'kkinstagram',
+    'ddinstagram',
+    'IGTV',
+    'apos',
+    'pathofexile'
   ],
   ignoreWords: [
     // ? Ge - rename later
@@ -133,6 +160,17 @@ const cSpellSettings: Readonly<CSpellSettings> = defineConfig({
     'KHTML',
     'jtvnw',
     '01FDMJPSF8000CJ4MDR2FNZEQ3',
+
+    // Test data
+    'nosuchemote',
+    'ylujlu',
+    'twttr',
+    'derbederdusler',
+    'lexfridman',
+    'filme',
+    'doog',
+    'sadge',
+    'lmao',
 
     // Other
     'pingme',

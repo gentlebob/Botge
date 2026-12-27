@@ -2,6 +2,7 @@
 
 import { existsSync, readFileSync } from 'node:fs';
 
+import { weightedPicker } from '../../utils/public/weighted-picker.ts';
 import type {
   Feature,
   LlmConfig,
@@ -59,6 +60,39 @@ const DEFAULT_IMAGE_CAPTIONS = {
   maxPerMessage: 4
 } as const;
 
+const DEFAULT_LINK_READING: LlmChatLinkReadingSettings = {
+  sites: ['x', 'youtube', 'reddit', 'instagram', 'web'],
+  timeoutSeconds: 6,
+  maxLinksPerMessage: 3,
+  watchVideos: true,
+  videoPrompt: [
+    'This image is a contact sheet of one video, read left to right, top to bottom.',
+    'Describe the video itself in one or two plain sentences, for a chat member who cannot watch it: what happens, and any on-screen text exactly.',
+    'Never mention frames, grids, panels or numbering, and use no lists.'
+  ]
+};
+
+const DEFAULT_LINK_MEMORY: LlmChatLinkMemorySettings = {
+  saveThreshold: 7,
+  judgeCooldownSeconds: 30,
+  pauseAfterMentions: 5,
+  pauseForMessages: 5,
+  prompt: [
+    'Rate how worth remembering the link is for later talk on the same topic.',
+    'Score low (1-3) for spam, low-effort, NSFW or hostile content that would kill the vibe, and high for informative or interesting posts, and for genuinely funny or meme-worthy ones, that the group would want back.'
+  ]
+};
+
+const DEFAULT_REACTIONS: LlmChatReactionsSettings = {
+  emojis: ['👀', '😂'],
+  customEmojis: [],
+  cooldownSeconds: 120,
+  chance: 0.5,
+  prompt: [
+    "Prefer the :custom: emoji over the standard ones, and pick the one that fits how the last message and the group's reaction to it feel."
+  ]
+};
+
 type BotgeConfigJson = {
   readonly llm?: {
     readonly fallbacks?: LlmConfig['fallbacks'];
@@ -110,27 +144,9 @@ function loadChatConfig(chat: LlmChatConfigJson | undefined): LlmChatConfig {
       waitSeconds: captions?.waitSeconds ?? DEFAULT_IMAGE_CAPTIONS.waitSeconds,
       maxPerMessage: captions?.maxPerMessage ?? DEFAULT_IMAGE_CAPTIONS.maxPerMessage
     },
-    linkReading: feature<LlmChatLinkReadingSettings>(
-      { sites: ['x', 'youtube', 'reddit', 'instagram', 'web'], timeoutSeconds: 6 },
-      chat.linkReading
-    ),
-    linkMemory: feature<LlmChatLinkMemorySettings>(
-      { saveThreshold: 7, judgeCooldownSeconds: 30, pauseAfterMentions: 5, pauseForMessages: 5 },
-      chat.linkMemory
-    ),
-    reactions: feature<LlmChatReactionsSettings>(
-      {
-        emojis: ['👀', '😂'],
-        customEmojis: [],
-        cooldownSeconds: 120,
-        chance: 0.5,
-        prompt: [
-          "Prefer the :custom: emoji over the standard ones, and pick the one that fits how the last message and the group's reaction to it feel,",
-          'e.g. a cringe post the group is enjoying gets :peepoCute:, a cursed or absurd one gets :WTF:.'
-        ]
-      },
-      chat.reactions
-    ),
+    linkReading: feature(DEFAULT_LINK_READING, chat.linkReading),
+    linkMemory: feature(DEFAULT_LINK_MEMORY, chat.linkMemory),
+    reactions: feature(DEFAULT_REACTIONS, chat.reactions),
     tagLeaderboard: feature<LlmChatTagLeaderboardSettings>(
       { chance: 0.2, cooldownMessages: 50 },
       chat.tagLeaderboard
@@ -139,7 +155,12 @@ function loadChatConfig(chat: LlmChatConfigJson | undefined): LlmChatConfig {
     activeChatChannels: chat.activeChatChannels,
     systemPrompts: {
       scoreReplyOpportunity: prompt(chat.systemPrompts.scoreReplyOpportunity),
-      generateReply: prompt(chat.systemPrompts.generateReply)
+      generateReply: weightedPicker(
+        chat.systemPrompts.generateReply.map(({ weight, prompt: lines }) => ({
+          value: prompt(lines),
+          weight
+        }))
+      )
     }
   };
 }

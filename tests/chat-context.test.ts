@@ -161,7 +161,11 @@ describe('fromEmbeds', () => {
         image: { url: 'https://pbs.twimg.com/1.jpg' }
       },
       // A second picture of the same post
-      { type: EmbedType.Rich, url: 'https://x.com/a/status/1', image: { url: 'https://pbs.twimg.com/2.jpg' } }
+      {
+        type: EmbedType.Rich,
+        url: 'https://x.com/a/status/1',
+        image: { url: 'https://pbs.twimg.com/2.jpg' }
+      }
     ]);
 
     expect(links).toEqual([

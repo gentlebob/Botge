@@ -37,7 +37,12 @@ const mentions = (mentioned = false): object => ({
   repliedUser: null,
   has: (id: string) => mentioned && id === SELF_ID
 });
-const fakeMessage = (channelId: string, content: string, authorId: string, overrides: object = {}): Message =>
+const fakeMessage = (
+  channelId: string,
+  content: string,
+  authorId: string,
+  overrides: object = {}
+): Message =>
   ({
     id: `m${nextId++}`,
     channelId,
@@ -101,13 +106,14 @@ async function run({
     linkPreviewWaitMs: 0,
     captionWaitMs: 0,
     maxImagesPerMessage: 4,
-    linkReading: read === undefined ? undefined : { read, waitMs: 1000 },
+    linkReading: read === undefined ? undefined : { read, waitMs: 1000, maxLinks: 3 },
     tagLeaderboard: tagLeaderboard ?? undefined,
     roast
   };
   const database = new ChatDatabase(':memory:');
   const chat = new ChatService(database, undefined, options);
-  for (const filler of [...old, 'filler 0', 'filler 1']) await chat.ingest(fakeMessage(channelId, filler, 'u1'));
+  for (const filler of [...old, 'filler 0', 'filler 1'])
+    await chat.ingest(fakeMessage(channelId, filler, 'u1'));
   if (prior !== undefined) await chat.ingest(fakeMessage(channelId, prior, SELF_ID), false);
 
   const react = vi.fn(async (): Promise<void> => {
@@ -148,7 +154,8 @@ const read =
   (extra: Readonly<Partial<LinkContent>> = {}): ((url: string) => Promise<LinkContent>) =>
   async (url) =>
     await Promise.resolve({ kind: 'web', url, lines: ['[page] a page'], ...extra });
-const sent = (reply: Readonly<Mock>): unknown => (reply.mock.calls[0]?.[0] as { content: string } | undefined)?.content;
+const sent = (reply: Readonly<Mock>): unknown =>
+  (reply.mock.calls[0]?.[0] as { content: string } | undefined)?.content;
 
 beforeEach(() => {
   vi.spyOn(console, 'log').mockImplementation(() => undefined);
@@ -158,6 +165,35 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.restoreAllMocks();
+});
+
+describe('usage limit', () => {
+  const limited = Object.assign(new Error('429 usage limit reached'), { status: 429 });
+
+  test.each([
+    ['reacts with the wtf emote when reply generation hits 429', limited, [['WTF', '42']], ['42']],
+    ['skips the reaction when the guild has no wtf emote', limited, [], []],
+    ['does not react to other failures', new Error('500 boom'), [['wtf', '42']], []]
+  ] as const)('%s', async (_name, error, emojis, reacted) => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    generateReplyMock.mockRejectedValue(error);
+    const { reply, react } = await run({
+      text: '@bot hello',
+      mention: true,
+      emojis,
+      behavior: { rateLimitEmoji: 'wtf' }
+    });
+    expect(reply).not.toHaveBeenCalled();
+    expect(react.mock.calls.map(([emoji]: readonly unknown[]) => emoji)).toEqual(reacted);
+  });
+
+  test('does not react when no rateLimitEmoji is configured', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    generateReplyMock.mockRejectedValue(limited);
+    const { react } = await run({ text: '@bot hello', mention: true, emojis: [['wtf', '42']] });
+    expect(react).not.toHaveBeenCalled();
+  });
 });
 
 describe('reactions', () => {
@@ -189,19 +225,26 @@ describe('reactions', () => {
 
   test('a mention can get a reaction whatever the cooldown and chance say', async () => {
     generateReplyMock.mockResolvedValueOnce('🔥');
-    const { reply, react } = await run({ text: '@bot lol', mention: true, reactions: { chance: 0 } });
+    const { reply, react } = await run({
+      text: '@bot lol',
+      mention: true,
+      reactions: { chance: 0 }
+    });
     expect([reply.mock.calls.length, react.mock.calls.length]).toEqual([0, 1]);
   });
 
   test.each([
     [0.1, 1],
     [0.5, 0]
-  ])('a question that tags the bot only sometimes gets a reaction (roll %d)', async (roll, reactions) => {
-    vi.spyOn(Math, 'random').mockReturnValue(roll);
-    generateReplyMock.mockResolvedValueOnce('🔥');
-    const { react } = await run({ text: '@bot is it raining?', mention: true });
-    expect(react).toHaveBeenCalledTimes(reactions);
-  });
+  ])(
+    'a question that tags the bot only sometimes gets a reaction (roll %d)',
+    async (roll, reactions) => {
+      vi.spyOn(Math, 'random').mockReturnValue(roll);
+      generateReplyMock.mockResolvedValueOnce('🔥');
+      const { react } = await run({ text: '@bot is it raining?', mention: true });
+      expect(react).toHaveBeenCalledTimes(reactions);
+    }
+  );
 
   test.each(['restart it\n🔥', 'restart it\n\n🔥'])('sends %j whole', async (answer) => {
     generateReplyMock.mockResolvedValueOnce(answer);
@@ -221,9 +264,14 @@ describe('reactions', () => {
 
   test('answers the tag, not a message that came in after it', async () => {
     const append: ChatHistory['append'] = Reflect.get(ChatHistory.prototype, 'append');
-    vi.spyOn(ChatHistory.prototype, 'append').mockImplementation(function (this: ChatHistory, channelId, draft) {
+    vi.spyOn(ChatHistory.prototype, 'append').mockImplementation(function (
+      this: ChatHistory,
+      channelId,
+      draft
+    ) {
       const entry = append.call(this, channelId, draft);
-      if (draft.text === '@bot why') append.call(this, channelId, { ...draft, messageId: 'later', text: 'too late' });
+      if (draft.text === '@bot why')
+        append.call(this, channelId, { ...draft, messageId: 'later', text: 'too late' });
       return entry;
     });
     await run({ text: '@bot why', mention: true });
@@ -257,19 +305,28 @@ describe('link posts', () => {
     const { reply, react, chat, channelId } = await run({ text: LINK, read: read() });
     expect([reply.mock.calls.length, generateReplyMock.mock.calls.length]).toEqual([0, 0]);
     expect(react).toHaveBeenCalledWith('🔥');
-    expect(chat.prompt(channelId, null, { id: SELF_ID, name: 'Botge' }).history).toContain('[page] a page');
+    expect(chat.prompt(channelId, null, { id: SELF_ID, name: 'Botge' }).history).toContain(
+      '[page] a page'
+    );
   });
 
   test('an unavailable link is a normal message, and a direct mention with a link still replies', async () => {
     scored(true, null);
-    expect((await run({ text: LINK, read: read({ lines: [], unavailable: true }) })).reply).toHaveBeenCalledTimes(1);
+    expect(
+      (await run({ text: LINK, read: read({ lines: [], unavailable: true }) })).reply
+    ).toHaveBeenCalledTimes(1);
     const mentioned = await run({ text: `@bot ${LINK}`, mention: true, read: read() });
     expect([mentioned.reply.mock.calls.length, mentioned.react.mock.calls.length]).toEqual([1, 0]);
   });
 });
 
 describe('replies', () => {
-  const asked = { text: '@bot say something', mention: true, prior: PRIOR, behavior: { repeatThreshold: 0.6 } };
+  const asked = {
+    text: '@bot say something',
+    mention: true,
+    prior: PRIOR,
+    behavior: { repeatThreshold: 0.6 }
+  };
 
   test('regenerates a near-duplicate once, drops it if still similar, skips the check without a threshold', async () => {
     generateReplyMock.mockResolvedValueOnce(PRIOR).mockResolvedValueOnce('something else entirely');
@@ -286,14 +343,23 @@ describe('replies', () => {
   });
 
   test('checks the cut reply for repeats, as the history stores it', async () => {
-    generateReplyMock.mockResolvedValueOnce(`${PRIOR} ${'x'.repeat(200)}`).mockResolvedValueOnce('fresh');
-    const { reply } = await run({ ...asked, behavior: { repeatThreshold: 0.6, maxReplyChars: PRIOR.length } });
+    generateReplyMock
+      .mockResolvedValueOnce(`${PRIOR} ${'x'.repeat(200)}`)
+      .mockResolvedValueOnce('fresh');
+    const { reply } = await run({
+      ...asked,
+      behavior: { repeatThreshold: 0.6, maxReplyChars: PRIOR.length }
+    });
     expect([generateReplyMock.mock.calls.length, sent(reply)]).toEqual([2, 'fresh']);
   });
 
   test('cuts a long reply at a word boundary when maxReplyChars is set', async () => {
     generateReplyMock.mockResolvedValue('word '.repeat(40));
-    const { reply } = await run({ text: '@bot hi', mention: true, behavior: { maxReplyChars: 50 } });
+    const { reply } = await run({
+      text: '@bot hi',
+      mention: true,
+      behavior: { maxReplyChars: 50 }
+    });
     expect(sent(reply)).toBe(`${'word '.repeat(8)}word…`);
   });
 });
@@ -336,7 +402,9 @@ describe('tag leaderboard', () => {
   });
 
   test('never roasts with messages from another channel', async () => {
-    const roast = vi.fn(async (_user: string, _channel: string, history: string) => await Promise.resolve(history));
+    const roast = vi.fn(
+      async (_user: string, _channel: string, history: string) => await Promise.resolve(history)
+    );
     const { chat, channelId } = await run({ roast });
     await chat.ingest(fakeMessage('private', 'a secret', 'u1'));
     chat.tags.count('g1', 'u1');
@@ -351,9 +419,15 @@ describe('tag leaderboard', () => {
     await chat.ingest(fakeMessage(channelId, 'not mine', 'u2'));
 
     const board = await chat.tags.show('g1', channelId);
-    expect(board).toMatch(/🥇 <@u1> — 2 tags\n\*Tags me more than their friends\.\*\n🥈 <@u2> — 1 tag$/);
+    expect(board).toMatch(
+      /🥇 <@u1> — 2 tags\n\*Tags me more than their friends\.\*\n🥈 <@u2> — 1 tag$/
+    );
     expect(await chat.tags.show('g1', channelId)).toBe(board);
-    expect(roast).toHaveBeenCalledExactlyOnceWith('u1', channelId, expect.not.stringContaining('not mine'));
+    expect(roast).toHaveBeenCalledExactlyOnceWith(
+      'u1',
+      channelId,
+      expect.not.stringContaining('not mine')
+    );
 
     chat.tags.count('g1', 'u1');
     roast.mockRejectedValueOnce(new Error('down'));
@@ -362,13 +436,20 @@ describe('tag leaderboard', () => {
 });
 
 describe('prompt size', () => {
-  test('scores on recent messages, replies on everything', async () => {
-    const old = ['the goat is called gerald', ...Array.from({ length: 300 }, (_, i) => `chatter ${i}`)];
+  test('scores and replies on the whole history', async () => {
+    const old = [
+      'the goat is called gerald',
+      ...Array.from({ length: 300 }, (_, i) => `chatter ${i}`)
+    ];
     scored(false, null);
     await run({ old });
-    expect((scoreReplyOpportunityMock.mock.lastCall?.[1] as { history: string }).history.split('\n')).toHaveLength(60);
+    expect(
+      (scoreReplyOpportunityMock.mock.lastCall?.[1] as { history: string }).history.split('\n')
+    ).toHaveLength(304);
 
     await run({ old, mention: true, text: 'what was the goat again' });
-    expect((generateReplyMock.mock.lastCall?.[1] as { history: string }).history.split('\n')).toHaveLength(304);
+    expect(
+      (generateReplyMock.mock.lastCall?.[1] as { history: string }).history.split('\n')
+    ).toHaveLength(304);
   });
 });

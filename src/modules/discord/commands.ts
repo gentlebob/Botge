@@ -33,23 +33,14 @@ export const SLASH_COMMAND_NAMES = {
   poe2: 'poe2',
   settings: 'settings',
   pingList: 'pinglist',
-  quote: 'quote',
-  quoteList: 'quotelist',
   clear: 'clear',
   reposter: 'reposter',
   tagger: 'tagger'
 } as const;
 
-export const CONTEXT_MENU_COMMAND_NAMES = {
-  chatGptExplain: 'ChatGPT Explain',
-  translate: 'Translate',
-  addQuote: 'Add Quote',
-  removeQuote: 'Remove Quote'
-} as const;
+export const CONTEXT_MENU_COMMAND_NAMES = { explain: 'Explain', translate: 'Translate' } as const;
 
 export const PING_LIST = { type: { own: 'own', every: 'every' }, timezone: 'timezone' } as const;
-
-export const QUOTE_LIST = { sortBy: { alphabetical: 'alphabetical' } } as const;
 
 const emote: ReadonlySlashCommandOptionsOnlyBuilder = new SlashCommandBuilder()
   .setName(SLASH_COMMAND_NAMES.emote)
@@ -275,29 +266,6 @@ const pingList: ReadonlySlashCommandOptionsOnlyBuilder = new SlashCommandBuilder
       .setAutocomplete(true)
   );
 
-const quote: ReadonlySlashCommandOptionsOnlyBuilder = new SlashCommandBuilder()
-  .setName(SLASH_COMMAND_NAMES.quote)
-  .setDescription('Get a quote')
-  .addStringOption((option: ReadonlySlashCommandStringOption) =>
-    option
-      .setName('name')
-      .setDescription("The quote's name")
-      .setRequired(true)
-      .setAutocomplete(true)
-  )
-  .setContexts(InteractionContextType.Guild, InteractionContextType.PrivateChannel);
-
-const quoteList: ReadonlySlashCommandOptionsOnlyBuilder = new SlashCommandBuilder()
-  .setName(SLASH_COMMAND_NAMES.quoteList)
-  .setDescription('Quote list')
-  .addStringOption((option: ReadonlySlashCommandStringOption) =>
-    option
-      .setName('sortby')
-      .setDescription('Sort. Default: date added (newest first)')
-      .addChoices({ name: 'Alphabetical Order', value: QUOTE_LIST.sortBy.alphabetical })
-  )
-  .setContexts(InteractionContextType.Guild, InteractionContextType.PrivateChannel);
-
 const reposter: ReadonlySlashCommandOptionsOnlyBuilder = new SlashCommandBuilder()
   .setName(SLASH_COMMAND_NAMES.reposter)
   .setDescription('Repost counts. Default: the top reposters')
@@ -316,8 +284,8 @@ const clear: ReadonlySlashCommandOptionsOnlyBuilder = new SlashCommandBuilder()
   .setDescription('Clear messages in this channel.')
   .setContexts(InteractionContextType.Guild);
 
-const chatGptExplain: ReadonlyContextMenuCommandBuilder = new ContextMenuCommandBuilder()
-  .setName(CONTEXT_MENU_COMMAND_NAMES.chatGptExplain)
+const explain: ReadonlyContextMenuCommandBuilder = new ContextMenuCommandBuilder()
+  .setName(CONTEXT_MENU_COMMAND_NAMES.explain)
   .setType(ApplicationCommandType.Message)
   .setContexts(InteractionContextType.Guild, InteractionContextType.PrivateChannel);
 
@@ -326,16 +294,6 @@ const translateContextMenuCommand: ReadonlyContextMenuCommandBuilder =
     .setName(CONTEXT_MENU_COMMAND_NAMES.translate)
     .setType(ApplicationCommandType.Message)
     .setContexts(InteractionContextType.Guild, InteractionContextType.PrivateChannel);
-
-const addQuote: ReadonlyContextMenuCommandBuilder = new ContextMenuCommandBuilder()
-  .setName(CONTEXT_MENU_COMMAND_NAMES.addQuote)
-  .setType(ApplicationCommandType.Message)
-  .setContexts(InteractionContextType.Guild, InteractionContextType.PrivateChannel);
-
-const removeQuote: ReadonlyContextMenuCommandBuilder = new ContextMenuCommandBuilder()
-  .setName(CONTEXT_MENU_COMMAND_NAMES.removeQuote)
-  .setType(ApplicationCommandType.Message)
-  .setContexts(InteractionContextType.Guild, InteractionContextType.PrivateChannel);
 
 export function getCommands(
   activeSlashCommandNames: readonly string[],
@@ -360,8 +318,6 @@ export function getCommands(
       poe2,
       settings,
       pingList,
-      quote,
-      quoteList,
       clear,
       reposter,
       tagger
@@ -372,10 +328,8 @@ export function getCommands(
 
   const activeContextMenuCommands = ((): readonly ReadonlyContextMenuCommandBuilder[] => {
     const activeContextMenuCommands_: ReadonlyContextMenuCommandBuilder[] = [
-      chatGptExplain,
-      translateContextMenuCommand,
-      addQuote,
-      removeQuote
+      explain,
+      translateContextMenuCommand
     ];
 
     return activeContextMenuCommands_.filter((command) =>

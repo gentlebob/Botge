@@ -2,7 +2,10 @@
 
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 
-const requestLlmMock = vi.hoisted(() => vi.fn());
+const { requestLlmMock, replyPromptMock } = vi.hoisted(() => ({
+  requestLlmMock: vi.fn(),
+  replyPromptMock: vi.fn(() => 'Reply.')
+}));
 
 vi.mock('src/api/llm.ts', () => ({ requestLlm: requestLlmMock }));
 vi.mock('src/api/config/llm-config.ts', () => ({
@@ -12,7 +15,7 @@ vi.mock('src/api/config/llm-config.ts', () => ({
       botName: 'Botge',
       options: {},
       reactions: { enabled: true, prompt: [':om2: is for', 'funny.'] },
-      systemPrompts: { scoreReplyOpportunity: 'Score it.', generateReply: 'Reply.' }
+      systemPrompts: { scoreReplyOpportunity: 'Score it.', generateReply: replyPromptMock }
     }
   }
 }));
@@ -41,7 +44,7 @@ describe('scoreReplyOpportunity', () => {
   test('offers the allowed reactions only when there are some', async () => {
     await score('{}', [':om2:', '👀']);
     expect(sentContent()).toContain('the one of [:om2:, 👀]');
-    expect(sentContent()).toContain('or null for plain chat. :om2: is for funny.');
+    expect(sentContent()).toContain('or null for plain chat.\n:om2: is for\nfunny.');
 
     await score('{}');
     expect(sentContent()).not.toContain('"react"');
@@ -85,6 +88,11 @@ describe('generateReply', () => {
   ])('sends only the message out of %j', async (text, sent) => {
     requestLlmMock.mockResolvedValue({ text });
     expect(await generateReply(context, prompt)).toBe(sent);
+
+  test('picks a prompt anew for every reply', async () => {
+    replyPromptMock.mockReturnValueOnce('Be dry.').mockReturnValueOnce('Be loud.');
+    expect(await reply()).toContain('\n\nBe dry.\n\nWrite your reply');
+    expect(await reply()).toContain('\n\nBe loud.\n\nWrite your reply');
   });
 
   test('puts the shared links after [Participants], before the task, and only when there are some', async () => {

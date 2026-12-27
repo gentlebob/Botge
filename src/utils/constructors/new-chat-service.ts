@@ -40,8 +40,9 @@ export function newChatService(
     : '🔗 Link reading off; set llm.chat.linkReading.enabled to read linked posts, videos and pages'
   );
   console.log(
-    linkMemory.enabled ? '🧠 Link memory on'
-    : '🧠 Link memory off; set llm.chat.linkMemory.enabled to remember good links and bring them back'
+    linkMemory.enabled ? '🧠 Link memory on' : (
+      '🧠 Link memory off; set llm.chat.linkMemory.enabled to remember good links and bring them back'
+    )
   );
 
   return new ChatService(database, captioner, {
@@ -60,11 +61,14 @@ export function newChatService(
               sites: linkReading.sites,
               timeoutMs: (linkReading.timeoutSeconds * 1000) / 2
             }),
-          waitMs: linkReading.timeoutSeconds * 1000
+          waitMs: linkReading.timeoutSeconds * 1000,
+          maxLinks: linkReading.maxLinksPerMessage,
+          videoPrompt: linkReading.watchVideos ? linkReading.videoPrompt.join('\n') : undefined
         }
       : undefined,
     tagLeaderboard: tagLeaderboard.enabled ? tagLeaderboard : undefined,
-    roast: async (userId, channelId, history) => roastTagger({ openai, userId, channelId }, history),
+    roast: async (userId, channelId, history) =>
+      roastTagger({ openai, userId, channelId }, history),
     linkMemory:
       linkMemory.enabled ?
         {
@@ -72,7 +76,8 @@ export function newChatService(
           judge: async (channelId, entry) =>
             judgeLink(
               { openai, userId: entry.author.id, channelId },
-              renderEntry(entry, entry.seq)
+              renderEntry(entry, entry.seq),
+              linkMemory.prompt.join('\n')
             )
         }
       : undefined

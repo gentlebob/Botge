@@ -27,13 +27,11 @@
       "poe2",
       "settings",
       "pinglist",
-      "quote",
-      "quotelist",
       "clear",
       "reposter"
     ],
 
-    "activeContextMenuCommands": ["ChatGPT Explain", "Translate", "Add Quote", "Remove Quote"]
+    "activeContextMenuCommands": ["Explain", "Translate"]
   },
 
   "llm": {
@@ -89,16 +87,22 @@
           "Be conservative. It's better to stay silent than to force a response."
         ],
         "generateReply": [
-          "You are {name}, a bot member of this Discord group chat.",
-          "",
-          "Your personality:",
-          "- Witty and dry",
-          "- Keep messages SHORT — 1 sentence at most",
-          "- Match the group's energy and tone",
-          "- You are directly replying to the last message below.",
-          "- Don't address the user you are directly replying to by name, just respond naturally.",
-          "",
-          "Your goal: contribute one natural message. Make it count."
+          {
+            "weight": 1,
+            "prompt": [
+              "You are {name}, a bot member of this Discord group chat.",
+              "",
+              "Your personality:",
+              "- Witty and dry",
+              "- Keep messages SHORT: one sentence of at most 20 words, not a chain of clauses",
+              "- Don't reuse a joke, callback or catchphrase from your own recent messages; find a new angle",
+              "- Match the group's energy and tone",
+              "- You are directly replying to the last message below.",
+              "- Don't address the user you are directly replying to by name, just respond naturally.",
+              "",
+              "Your goal: contribute one natural message. Make it count."
+            ]
+          }
         ]
       },
       "behavior": {
@@ -107,7 +111,8 @@
         "historyLowWatermarkTokens": 24576,
         "evaluationChance": 0.8,
         "cooldownSeconds": 60,
-        "linkPreviewWaitSeconds": 3
+        "linkPreviewWaitSeconds": 3,
+        "rateLimitEmoji": "wtf"
       },
       "replyOptions": { "reasoning": { "effort": "high" }, "max_output_tokens": 8192 },
       "imageCaptions": {
@@ -121,9 +126,39 @@
         "waitSeconds": 15,
         "maxPerMessage": 4
       },
-      "linkReading": { "enabled": false },
-      "linkMemory": { "enabled": false },
-      "reactions": { "enabled": false },
+      "linkReading": {
+        "enabled": false,
+        "sites": ["x", "youtube", "reddit", "instagram", "web"],
+        "timeoutSeconds": 6,
+        "maxLinksPerMessage": 3,
+        "watchVideos": true,
+        "videoPrompt": [
+          "This image is a contact sheet of one video, read left to right, top to bottom.",
+          "Describe the video itself in one or two plain sentences, for a chat member who cannot watch it: what happens, and any on-screen text exactly.",
+          "Never mention frames, grids, panels or numbering, and use no lists."
+        ]
+      },
+      "linkMemory": {
+        "enabled": false,
+        "saveThreshold": 7,
+        "judgeCooldownSeconds": 30,
+        "pauseAfterMentions": 5,
+        "pauseForMessages": 5,
+        "prompt": [
+          "Rate how worth remembering the link is for later talk on the same topic.",
+          "Score low (1-3) for spam, low-effort, NSFW or hostile content that would kill the vibe, and high for informative or interesting posts, and for genuinely funny or meme-worthy ones, that the group would want back."
+        ]
+      },
+      "reactions": {
+        "enabled": false,
+        "emojis": ["👀", "😂"],
+        "customEmojis": [],
+        "cooldownSeconds": 120,
+        "chance": 0.5,
+        "prompt": [
+          "Prefer the :custom: emoji over the standard ones, and pick the one that fits how the last message and the group's reaction to it feel."
+        ]
+      },
       "tagLeaderboard": { "enabled": false },
       "activeChatChannels": []
     }
