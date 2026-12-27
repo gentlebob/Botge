@@ -82,7 +82,9 @@ async function requestClaude(
   instructions: string
 ): Promise<LlmResult> {
   const content = input
-    .flatMap((item) => (item as OpenAI.Responses.EasyInputMessage).content)
+    .flatMap<OpenAI.Responses.ResponseInputContent | string>(
+      (item) => (item as OpenAI.Responses.EasyInputMessage).content
+    )
     .flatMap((part: Readonly<OpenAI.Responses.ResponseInputContent> | string): Anthropic.ContentBlockParam[] => {
       if (typeof part === 'string') return [{ type: 'text', text: part }];
       if (part.type === 'input_text') return [{ type: 'text', text: part.text }];
