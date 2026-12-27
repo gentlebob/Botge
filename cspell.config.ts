@@ -42,6 +42,7 @@ const cSpellSettings: Readonly<CSpellSettings> = defineConfig({
     'gpt',
     'relock',
     'captioner',
+    'gifs',
     'gifv',
     'repost',
     'reposts',

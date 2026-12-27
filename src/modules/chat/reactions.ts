@@ -1,10 +1,18 @@
 /** @format */
 
+const MAX_DISCORD_MESSAGE_LENGTH = 2000;
+
 const lastReactionTime = new Map<string, number>();
 const warnedGuilds = new Set<string>();
 
 // Custom emoji name and id, as pairs because Map parameters cannot be readonly.
 type EmojiIds = readonly (readonly [name: string, id: string])[];
+
+type GuildEmojis = readonly {
+  readonly id: string;
+  readonly name: string | null;
+  readonly animated?: boolean | null;
+}[];
 
 const bare = (emoji: string): string => emoji.replaceAll('️', '');
 
@@ -60,24 +68,32 @@ export function resolveReaction(
   );
 }
 
-/** Turn `:name:` into the guild's emoji, or drop it when there is none. */
+/** Turn `:name:` into the guild's emoji; when there is none, drop it or keep the text. */
 export function renderEmojis(
   text: string,
-  emojis: readonly {
-    readonly id: string;
-    readonly name: string | null;
-    readonly animated?: boolean | null;
-  }[]
+  emojis: GuildEmojis,
+  unknown: 'drop' | 'keep' = 'drop'
 ): string {
   return text
     .replace(/<a?:\w+:\d+>|(?<!\w):([a-z]\w+):(?!\w)/gi, (all, name?: string) => {
       if (name === undefined) return all;
       const found = emojis.find((emoji) => emoji.name === name);
-      return found === undefined ? '' : (
-          `<${found.animated === true ? 'a' : ''}:${name}:${found.id}>`
-        );
+      if (found === undefined) return unknown === 'keep' ? all : '';
+      return `<${found.animated === true ? 'a' : ''}:${name}:${found.id}>`;
     })
     .trim();
+}
+
+/**
+ * A command's answer as Discord takes it: emoji rendered, and cut to the message limit without
+ * leaving half an emoji. Unknown names stay, as the answer may be quoting them.
+ */
+export function renderAnswer(text: string, emojis: GuildEmojis): string {
+  const rendered = renderEmojis(text, emojis, 'keep');
+  if (rendered.length <= MAX_DISCORD_MESSAGE_LENGTH) return rendered;
+
+  const cut = rendered.slice(0, MAX_DISCORD_MESSAGE_LENGTH - 5);
+  return `${cut.replace(/<a?(?::\w*){0,2}$/, '')} ...`;
 }
 
 /** Whether the channel's reaction cooldown has passed and the chance roll succeeds. */

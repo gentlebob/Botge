@@ -9,10 +9,9 @@ import {
 import { logError } from '../../utils/public/log-error.ts';
 import { createLlmResponse } from '../../api/llm.ts';
 import { llmConfig, withEmojiInstruction } from '../../api/config/llm-config.ts';
+import { renderAnswer } from '../../modules/chat/reactions.ts';
 import type { ReadonlyOpenAI, OpenAIResponseInput } from '../../types.ts';
 import type { Guild } from '../../modules/discord/guild.ts';
-
-const MAX_DISCORD_MESSAGE_LENGTH = 2000 as const;
 
 export function chatgptHandler(openai: ReadonlyOpenAI | undefined) {
   return async (
@@ -80,10 +79,9 @@ export function chatgptHandler(openai: ReadonlyOpenAI | undefined) {
         'chatgpt',
         interaction.channelId
       );
-      const reply =
-        messageContent.length > MAX_DISCORD_MESSAGE_LENGTH ?
-          messageContent.slice(0, MAX_DISCORD_MESSAGE_LENGTH - 5) + ' ...'
-        : messageContent;
+      const reply = renderAnswer(messageContent, [
+        ...(interaction.guild?.emojis.cache.values() ?? [])
+      ]);
       await defer;
       await interaction.editReply(reply);
     } catch (error) {

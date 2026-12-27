@@ -8,11 +8,11 @@ import { logError } from '../../utils/public/log-error.ts';
 import { createLlmResponse } from '../../api/llm.ts';
 import { llmConfig, withEmojiInstruction } from '../../api/config/llm-config.ts';
 
+import { renderAnswer } from '../../modules/chat/reactions.ts';
 import { readMessage } from '../../modules/chat/read-message.ts';
 import { CONTEXT_MENU_COMMAND_NAMES } from '../../modules/discord/commands.ts';
 import type { ApiManager } from '../../modules/bot/api-manager.ts';
 
-const MAX_DISCORD_MESSAGE_LENGTH = 2000 as const;
 const FRAMES_NOTE =
   'A picture of six tiles is one video or gif, in order, without its sound. Explain what happens in it, and never mention tiles or frames.';
 
@@ -66,10 +66,9 @@ export function messageContextMenuCommandHandler(apiManager: Readonly<ApiManager
           'explain',
           interaction.channelId
         );
-        const reply =
-          messageContent.length > MAX_DISCORD_MESSAGE_LENGTH ?
-            messageContent.slice(0, MAX_DISCORD_MESSAGE_LENGTH - 5) + ' ...'
-          : messageContent;
+        const reply = renderAnswer(messageContent, [
+          ...(interaction.guild?.emojis.cache.values() ?? [])
+        ]);
 
         await defer;
         await interaction.editReply(reply);

@@ -29,14 +29,17 @@ const { messageContextMenuCommandHandler } =
 
 type Input = readonly { readonly content: unknown }[];
 
-async function explain(target: object): Promise<Input> {
-  const ask = vi.fn().mockResolvedValue('ok');
+const editReply = vi.fn();
+
+async function explain(target: object, answer = 'ok'): Promise<Input> {
+  const ask = vi.fn().mockResolvedValue(answer);
   await messageContextMenuCommandHandler({ openai: { explain: { ask } } } as never)({
     commandName: 'Explain',
     user: { id: 'u1' },
     channelId: 'c1',
     deferReply: vi.fn(),
-    editReply: vi.fn(),
+    editReply,
+    guild: { emojis: { cache: new Collection([['123', { id: '123', name: 'om2' }]]) } },
     targetMessage: {
       id: 'm1',
       content: '',
@@ -58,11 +61,17 @@ async function explain(target: object): Promise<Input> {
 
 beforeEach(() => {
   readLink.mockReset();
+  editReply.mockReset();
 });
 
 test('explain sees names, not ids', async () => {
   const [{ content }] = await explain({ content: '<@5> :) <:om2:123>' });
   expect(content).toContain('@friend :) :om2:');
+});
+
+test('explain answers with emoji, not their names', async () => {
+  await explain({ content: '<:om2:123>' }, 'They laugh with :om2: and :elsewhere:');
+  expect(editReply).toHaveBeenCalledWith('They laugh with <:om2:123> and :elsewhere:');
 });
 
 test('explain gets the text and picture of a link preview, not the page as an image', async () => {
