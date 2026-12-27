@@ -27,13 +27,11 @@
       "poe2",
       "settings",
       "pinglist",
-      "quote",
-      "quotelist",
       "clear",
       "reposter"
     ],
 
-    "activeContextMenuCommands": ["Explain", "Translate", "Add Quote", "Remove Quote"]
+    "activeContextMenuCommands": ["Explain", "Translate"]
   },
 
   "llm": {

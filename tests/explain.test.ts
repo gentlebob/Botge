@@ -23,7 +23,6 @@ type Input = readonly { readonly content: unknown }[];
 async function explain(target: object): Promise<Input> {
   const ask = vi.fn().mockResolvedValue('ok');
   await messageContextMenuCommandHandler(
-    {} as never,
     { openai: { explain: { ask } } } as never
   )({
     commandName: 'Explain',

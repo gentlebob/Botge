@@ -16,8 +16,6 @@ import { logError } from '../../utils/public/log-error.ts';
 
 import { getShortestUniqueSubstrings } from '../command-handlers/shortest-unique-substrings.ts';
 
-import type { DatabaseManager } from '../../modules/bot/database-manager.ts';
-
 import type {
   TwitchClip,
   ReadonlyHit,
@@ -59,8 +57,7 @@ export function autocompleteHandler(
   emoteMatcher: Readonly<EmoteMatcher>,
   twitchClipsMeilisearchIndex: Index | undefined,
   uniqueCreatorNames: readonly string[] | undefined,
-  uniqueGameIds: readonly string[] | undefined,
-  databaseManager: Readonly<DatabaseManager>
+  uniqueGameIds: readonly string[] | undefined
 ) {
   return async (interaction: AutocompleteInteraction): Promise<void> => {
     try {
@@ -322,22 +319,6 @@ export function autocompleteHandler(
           const options: readonly ApplicationCommandOptionChoiceData<string>[] = timezones_.map(
             (timezone: Readonly<TimeZone>) => {
               return { name: timezone.name, value: timezone.utc };
-            }
-          );
-
-          await interaction.respond(options.slice(0, MAX_OPTIONS_LENGTH));
-        }
-      } else if (interactionCommandName === SLASH_COMMAND_NAMES.quote) {
-        if (focusedOptionName === 'name') {
-          const quoteNames: readonly string[] = databaseManager.quoteDatabase
-            .getAllQuote(interaction.user.id)
-            .map((quote) => quote.name)
-            .filter((quoteName) =>
-              quoteName.includes(focusedOptionValue.trim().toLocaleLowerCase())
-            );
-          const options: readonly ApplicationCommandOptionChoiceData<string>[] = quoteNames.map(
-            (quoteName) => {
-              return { name: quoteName, value: quoteName };
             }
           );
 

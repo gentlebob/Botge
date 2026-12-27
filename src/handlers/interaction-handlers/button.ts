@@ -12,7 +12,6 @@ import {
   type Client,
   type ButtonInteraction,
   type MessageActionRowComponentBuilder,
-  type ModalSubmitInteraction,
   type TextChannel,
   type PermissionsBitField
 } from 'discord.js';
@@ -32,11 +31,6 @@ import {
   EmoteMessageBuilder,
   DELETE_EMOTE_BUTTON_BASE_CUSTOM_ID
 } from '../../modules/message-builders/emote-message-builder.ts';
-import {
-  QuoteMessageBuilder,
-  DELETE_QUOTE_BUTTON_BASE_CUSTOM_ID,
-  RENAME_QUOTE_BUTTON_BASE_CUSTOM_ID
-} from '../../modules/message-builders/quote-message-builder.ts';
 import {
   getBaseCustomIdFromCustomId,
   getMessageBuilderTypeFromCustomId,
@@ -68,7 +62,6 @@ import {
 import type {
   TwitchClipMessageBuilderTransformFunctionReturnType,
   EmoteMessageBuilderTransformFunctionReturnType,
-  QuoteMessageBuilderTransformFunctionReturnType,
   PingForPingMeMessageBuilderReplies,
   PingForPingListMessageBuilderTransformFunctionReturnType
 } from '../../types.ts';
@@ -94,12 +87,6 @@ export const EMOTE_BORDER_COLOR_TEXT_INPUT_CUSTOM_ID = 'emoteBorderColorTextInpu
 // export const EMOTE_BORDER_OPACITY_TEXT_INPUT_CUSTOM_ID = 'emoteBorderOpacityTextInput' as const;
 
 const MAX_ROLE_SELECT_MENU_VALUES = 10 as const;
-
-const RENAME_QUOTE_MODAL_BASE_CUSTOM_ID = 'renameQuoteModal' as const;
-const RENAME_QUOTE_MODAL_NAME_TEXT_INPUT_CUSTOM_ID = 'renameQuoteModalNameTextInput' as const;
-const RENAME_QUOTE_MODAL_CUSTOM_ID_SEPARATOR = '-' as const;
-
-let RENAME_QUOTE_MODAL_COUNTER = 0;
 
 export function buttonHandler(
   client: Client,
@@ -385,7 +372,6 @@ export function buttonHandler(
         | readonly Readonly<PingForPingListMessageBuilder>[]
         | readonly Readonly<TwitchClipMessageBuilder>[]
         | readonly Readonly<EmoteMessageBuilder>[]
-        | readonly Readonly<QuoteMessageBuilder>[]
         | undefined => {
         if (messageBuilderType === PingForPingListMessageBuilder.messageBuilderType)
           return messageBuilderManager.pingForPingListMessageBuilders;
@@ -393,8 +379,6 @@ export function buttonHandler(
           return messageBuilderManager.twitchClipMessageBuilders;
         else if (messageBuilderType === EmoteMessageBuilder.messageBuilderType)
           return messageBuilderManager.emoteMessageBuilders;
-        else if (messageBuilderType === QuoteMessageBuilder.messageBuilderType)
-          return messageBuilderManager.quoteMessageBuilders;
         else return undefined;
       })();
       if (messageBuilders === undefined) {
@@ -407,7 +391,6 @@ export function buttonHandler(
           messageBuilder_:
             | Readonly<TwitchClipMessageBuilder>
             | Readonly<EmoteMessageBuilder>
-            | Readonly<QuoteMessageBuilder>
             | Readonly<PingForPingListMessageBuilder>
         ) => messageBuilder_.counter === counter
       );
@@ -426,7 +409,6 @@ export function buttonHandler(
       let reply:
         | EmoteMessageBuilderTransformFunctionReturnType
         | TwitchClipMessageBuilderTransformFunctionReturnType
-        | QuoteMessageBuilderTransformFunctionReturnType
         | PingForPingListMessageBuilderTransformFunctionReturnType
         | undefined = undefined;
 
@@ -498,69 +480,6 @@ export function buttonHandler(
         } else {
           reply = undefined;
         }
-      } else if (baseCustomId === DELETE_QUOTE_BUTTON_BASE_CUSTOM_ID) {
-        const messageBuilder_ = messageBuilder as Readonly<QuoteMessageBuilder>;
-        const { currentQuote } = messageBuilder_;
-
-        if (currentQuote !== undefined) {
-          databaseManager.quoteDatabase.delete(interaction.user.id, currentQuote);
-          reply = messageBuilder_.markCurrentAsDeleted();
-        } else {
-          reply = undefined;
-        }
-      } else if (baseCustomId === RENAME_QUOTE_BUTTON_BASE_CUSTOM_ID) {
-        const { quoteDatabase } = databaseManager;
-
-        const messageBuilder_ = messageBuilder as Readonly<QuoteMessageBuilder>;
-        const { currentQuote } = messageBuilder_;
-
-        if (currentQuote === undefined) return undefined;
-        const modalCustomId = `${RENAME_QUOTE_MODAL_BASE_CUSTOM_ID}${RENAME_QUOTE_MODAL_CUSTOM_ID_SEPARATOR}${RENAME_QUOTE_MODAL_COUNTER++}`;
-        const modal = new ModalBuilder()
-          .setCustomId(modalCustomId)
-          .setTitle('Rename Quote')
-          .addLabelComponents(
-            new LabelBuilder()
-              .setLabel('New Name')
-              .setDescription('The new name of the quote.')
-              .setTextInputComponent(
-                new TextInputBuilder()
-                  .setCustomId(RENAME_QUOTE_MODAL_NAME_TEXT_INPUT_CUSTOM_ID)
-                  .setMaxLength(32)
-                  .setStyle(TextInputStyle.Short)
-                  .setPlaceholder('namege')
-                  .setRequired(true)
-              )
-          );
-        await interaction.showModal(modal);
-
-        const modalSubmitInteraction = await interaction
-          .awaitModalSubmit({
-            filter: (modalSubmitInteraction_: ModalSubmitInteraction): boolean =>
-              modalSubmitInteraction_.customId === modalCustomId,
-            time: 60000
-          })
-          .catch(() => undefined); //timeout catch
-        if (modalSubmitInteraction === undefined) return undefined;
-
-        const userId = modalSubmitInteraction.user.id;
-        const quoteName = modalSubmitInteraction.fields.getTextInputValue(
-          RENAME_QUOTE_MODAL_NAME_TEXT_INPUT_CUSTOM_ID
-        );
-        if (quoteDatabase.quoteNameExists(userId, quoteName)) {
-          await modalSubmitInteraction.reply({
-            content: 'There already is a quote added with this name.',
-            flags: MessageFlags.Ephemeral
-          });
-          return undefined;
-        }
-
-        quoteDatabase.rename(userId, currentQuote.content, quoteName);
-        await modalSubmitInteraction.reply({
-          content: `Renamed quote to ${quoteName}.`,
-          flags: MessageFlags.Ephemeral
-        });
-        return undefined;
       } else {
         throw new Error('unknown button baseCustomId.');
       }

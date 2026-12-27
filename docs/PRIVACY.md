@@ -29,11 +29,10 @@ The local databases and services can contain the following:
   URLs and aliases, and permitted role IDs;
 - `userId`, the associated `guildId`, and emote display preferences (border enabled, color, and
   opacity);
-- user-associated quote names, quote content, and the date they were added;
 - scheduled ping times, user IDs, channel IDs, optional ping messages, selected user IDs, and ping
   status.
 
-Quotes, guild settings, emote settings, and user preferences remain stored until deleted by the
+Guild settings, emote settings, and user preferences remain stored until deleted by the
 relevant command or by the Botge operator. Scheduled pings are normally deleted after they are
 delivered; a pending ping remains stored until then. Operators should configure and purge their
 databases according to their intended retention period.

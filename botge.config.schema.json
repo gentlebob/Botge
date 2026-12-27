@@ -92,8 +92,6 @@
               "poe2",
               "settings",
               "pinglist",
-              "quote",
-              "quotelist",
               "clear",
               "reposter",
               "tagger"
@@ -115,8 +113,6 @@
             "poe2",
             "settings",
             "pinglist",
-            "quote",
-            "quotelist",
             "clear",
             "reposter",
             "tagger"
@@ -131,10 +127,10 @@
           "items": {
             "type": "string",
 
-            "enum": ["Explain", "Translate", "Add Quote", "Remove Quote"]
+            "enum": ["Explain", "Translate"]
           },
 
-          "default": ["Explain", "Translate", "Add Quote", "Remove Quote"],
+          "default": ["Explain", "Translate"],
 
           "description": "Context menu commands to activate."
         }

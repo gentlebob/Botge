@@ -364,12 +364,6 @@ export type RepostEntry = {
 
 export type ReposterCount = { readonly userId: string; readonly count: number };
 
-export type Quote = {
-  readonly content: string;
-  readonly name: string;
-  readonly dateAdded: Readonly<Date>;
-};
-
 export type EmoteMessageBuilderTransformFunctionReturnType = {
   readonly embeds: readonly ReadonlyEmbedBuilder[];
   readonly components: readonly ReadonlyActionRowBuilderMessageActionRowComponentBuilder[];
@@ -386,11 +380,6 @@ export type PingForPingMeMessageBuilderTransformFunctionReturnType = {
 };
 
 export type PingForPingListMessageBuilderTransformFunctionReturnType = {
-  readonly embeds: readonly ReadonlyEmbedBuilder[];
-  readonly components: readonly ReadonlyActionRowBuilderMessageActionRowComponentBuilder[];
-};
-
-export type QuoteMessageBuilderTransformFunctionReturnType = {
   readonly embeds: readonly ReadonlyEmbedBuilder[];
   readonly components: readonly ReadonlyActionRowBuilderMessageActionRowComponentBuilder[];
 };
