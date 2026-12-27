@@ -76,6 +76,16 @@ describe('generateReply', () => {
     return sentContent();
   };
 
+  test.each([
+    ['Last message asks why.\n\n<reply>because</reply>', 'because'],
+    ['<reply>because', 'because'],
+    ['<reply>🔥</reply>\ndone', '🔥'],
+    ['because', 'because']
+  ])('sends only the message out of %j', async (text, sent) => {
+    requestLlmMock.mockResolvedValue({ text });
+    expect(await generateReply(context, prompt)).toBe(sent);
+  });
+
   test('puts the shared links after [Participants], before the task, and only when there are some', async () => {
     const plain = await reply();
     expect(plain).toMatch(/^\[Recent chat\]\n#1 @a: hi\n\n\[Participants\]\na\n\n\[Instructions\]/);
