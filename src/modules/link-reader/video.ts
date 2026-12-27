@@ -225,7 +225,7 @@ export async function watchStoryboard(
 
 /** The grid of a media item's video or storyboard; undefined when it has neither or it fails. */
 export async function watch(
-  { video, storyboard }: Readonly<LinkMedia>,
+  { video, storyboard }: Readonly<Partial<LinkMedia>>,
   timeoutMs: number
 ): Promise<string | undefined> {
   if (video !== undefined) return watchVideo(video, timeoutMs);

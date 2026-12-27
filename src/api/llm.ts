@@ -91,8 +91,18 @@ async function requestClaude(
       ): Anthropic.ContentBlockParam[] => {
         if (typeof part === 'string') return [{ type: 'text', text: part }];
         if (part.type === 'input_text') return [{ type: 'text', text: part.text }];
-        if (part.type === 'input_image' && typeof part.image_url === 'string')
-          return [{ type: 'image', source: { type: 'url', url: part.image_url } }];
+        if (part.type === 'input_image' && typeof part.image_url === 'string') {
+          const [prefix, data] = part.image_url.split('base64,');
+          return [
+            {
+              type: 'image',
+              source:
+                prefix.startsWith('data:') ?
+                  { type: 'base64', media_type: 'image/jpeg', data }
+                : { type: 'url', url: part.image_url }
+            }
+          ];
+        }
         return [];
       }
     );
