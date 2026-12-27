@@ -9,7 +9,8 @@ describe('Testcontainers', () => {
 
   beforeAll(async () => {
     dockerComposeEnvironment = await new DockerComposeEnvironment('.', 'compose.yaml')
-      .withProjectName('botge')
+      // Not "botge": that would replace, then stop, a bot deployed on this machine.
+      .withProjectName('botge-test')
       .up();
   }, 120000);
 
