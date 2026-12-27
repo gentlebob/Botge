@@ -58,9 +58,9 @@ const FORMAT_NOTE = [
 // The shared links go after the participants, so the history prefix stays cache-stable.
 function buildContent(prompt: ChatPrompt, taskPrompt: string): string {
   const shared =
-    prompt.shared === undefined || prompt.shared === '' ? '' : (
-      `[Shared earlier] (links posted before that relate to this talk; bring one up only if it really fits)\n${prompt.shared}\n\n`
-    );
+    prompt.shared === undefined || prompt.shared === '' ?
+      ''
+    : `[Shared earlier] (links posted before that relate to this talk; bring one up only if it really fits)\n${prompt.shared}\n\n`;
   return `[Recent chat]\n${prompt.history}\n\n[Participants]\n${prompt.participants}\n\n${shared}${taskPrompt}`;
 }
 

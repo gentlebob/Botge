@@ -51,7 +51,8 @@ describe('Emote render', () => {
   });
 
   test('says so when Discord refuses the file', async () => {
-    const pixel = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    const pixel =
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
     vi.stubGlobal(
       'fetch',
       vi.fn().mockImplementation(() => new Response(Buffer.from(pixel, 'base64')))

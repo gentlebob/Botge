@@ -50,7 +50,10 @@ export async function downloadAsset(
     };
   }
 
-  const { bytes } = await safeFetchBytes(asset, { timeoutMs: 60_000, maxBytes: MAX_ASSET_BYTES + 1 });
+  const { bytes } = await safeFetchBytes(asset, {
+    timeoutMs: 60_000,
+    maxBytes: MAX_ASSET_BYTES + 1
+  });
   if (bytes.length > MAX_ASSET_BYTES) throw new Error(`Asset over ${MAX_ASSET_BYTES} bytes`);
   const format = asset.includes('png') ? 'png' : 'gif'; // ? webp?
   const filename = join(outdir, `${i}_${i}.${format}`);

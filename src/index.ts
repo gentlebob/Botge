@@ -184,7 +184,12 @@ const bot = await (async (): Promise<Readonly<Bot>> => {
     config: Pick<LlmCommandConfig, 'baseUrl' | 'headers'>
   ): ReadonlyOpenAI | undefined =>
     apiKey !== undefined ?
-      new OpenAI({ apiKey, baseURL: config.baseUrl, defaultHeaders: config.headers, timeout: 60_000 })
+      new OpenAI({
+        apiKey,
+        baseURL: config.baseUrl,
+        defaultHeaders: config.headers,
+        timeout: 60_000
+      })
     : undefined;
   const openai: LlmClients = {
     chatgpt: newLlmClient(llmApiKeys.chatgpt, llmConfig.chatgpt),

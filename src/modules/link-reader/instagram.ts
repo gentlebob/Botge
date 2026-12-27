@@ -33,6 +33,7 @@ export async function readInstagram(ref: string, timeoutMs: number): Promise<Lin
   const label = ref.startsWith('p/') ? 'instagram image' : 'instagram video';
   return {
     lines: [`[instagram post] ${author}`],
-    media: image === undefined ? [] : [{ label, url: image, ...(video === undefined ? {} : { video }) }]
+    media:
+      image === undefined ? [] : [{ label, url: image, ...(video === undefined ? {} : { video }) }]
   };
 }

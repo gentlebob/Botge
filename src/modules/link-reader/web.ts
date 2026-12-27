@@ -7,7 +7,8 @@ import { firstOf, safeFetch } from './safe-url.ts';
 // Media and CDN hosts have nothing to read; the X, YouTube and Reddit readers own their hosts.
 const SKIPPED_HOST =
   /^(?:cdn|media|i|images?|static)\.|(?:^|\.)(?:x|twitter|fxtwitter|vxtwitter|fixupx|fixvx|youtube|youtu|discord|discordapp|tenor|giphy|reddit|redd)\.(?:com|be|gg|it)$/;
-const FILE_PATH = /\.(?:png|jpe?g|gif|webp|avif|svg|ico|bmp|mp4|webm|mov|mkv|mp3|ogg|wav|flac|zip|gz|exe|pdf)$/i;
+const FILE_PATH =
+  /\.(?:png|jpe?g|gif|webp|avif|svg|ico|bmp|mp4|webm|mov|mkv|mp3|ogg|wav|flac|zip|gz|exe|pdf)$/i;
 const DROPPED_TAGS = /<(script|style|noscript|svg|template|nav|header|footer|aside|form|iframe)\b/g;
 const PARAGRAPH = /<p\b[^>]{0,500}>([^]*?)(?=<\/p|<p\b|$)/gi;
 const ENTITIES: Readonly<Record<string, string>> = {
@@ -31,12 +32,12 @@ export function webRef(link: string): string | undefined {
 }
 
 const decode = (text: string): string =>
-  text.replace(/&(?:#(\d+)|#x([\da-f]+)|(\w+));/gi, (entity, dec?: string, hex?: string, name?: string) =>
-    dec !== undefined
-      ? String.fromCodePoint(Number(dec))
-      : hex !== undefined
-        ? String.fromCodePoint(parseInt(hex, 16))
-        : (ENTITIES[(name ?? '').toLowerCase()] ?? entity)
+  text.replace(
+    /&(?:#(\d+)|#x([\da-f]+)|(\w+));/gi,
+    (entity, dec?: string, hex?: string, name?: string) =>
+      dec !== undefined ? String.fromCodePoint(Number(dec))
+      : hex !== undefined ? String.fromCodePoint(parseInt(hex, 16))
+      : (ENTITIES[(name ?? '').toLowerCase()] ?? entity)
   );
 
 // Unlike toLowerCase it keeps every index, so offsets found in the copy fit the original.
@@ -81,10 +82,12 @@ export function metaTags(html: string): Map<string, string> {
 }
 
 function page(title: string | undefined, text: string): LinkRead | undefined {
-  return text.trim().length < MIN_TEXT
-    ? undefined
+  return text.trim().length < MIN_TEXT ?
+      undefined
     : {
-        lines: [`[page] ${title === undefined || title === '' ? '' : `${title} | `}${clip(text, MAX_TEXT)}`]
+        lines: [
+          `[page] ${title === undefined || title === '' ? '' : `${title} | `}${clip(text, MAX_TEXT)}`
+        ]
       };
 }
 
@@ -103,13 +106,15 @@ function fromHtml(html: string): LinkRead | undefined {
 
   const read = page(
     meta.get('og:title') ?? toText(between(html, lowerHtml, 'title') ?? ''),
-    article.length >= MIN_ARTICLE ? article : (meta.get('og:description') ?? meta.get('description') ?? '')
+    article.length >= MIN_ARTICLE ?
+      article
+    : (meta.get('og:description') ?? meta.get('description') ?? '')
   );
   const video = meta.get('og:video:secure_url') ?? meta.get('og:video');
   const poster = meta.get('og:image');
   const isMp4 = meta.get('og:video:type') === 'video/mp4' || /\.mp4(?:\?|$)/i.test(video ?? '');
-  return read === undefined || video === undefined || poster === undefined || !isMp4
-    ? read
+  return read === undefined || video === undefined || poster === undefined || !isMp4 ?
+      read
     : { ...read, media: [{ label: 'web video', url: poster, video }] };
 }
 
@@ -148,15 +153,15 @@ export async function readWeb(url: string, timeoutMs: number): Promise<LinkRead 
       }
     },
     async () =>
-      gone
-        ? undefined
-        : fromJina(
-            (
-              await safeFetch(`https://r.jina.ai/${url}`, {
-                timeoutMs,
-                headers: { Accept: 'text/plain' }
-              })
-            ).text
-          )
+      gone ? undefined : (
+        fromJina(
+          (
+            await safeFetch(`https://r.jina.ai/${url}`, {
+              timeoutMs,
+              headers: { Accept: 'text/plain' }
+            })
+          ).text
+        )
+      )
   );
 }

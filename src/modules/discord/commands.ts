@@ -38,10 +38,7 @@ export const SLASH_COMMAND_NAMES = {
   tagger: 'tagger'
 } as const;
 
-export const CONTEXT_MENU_COMMAND_NAMES = {
-  explain: 'Explain',
-  translate: 'Translate'
-} as const;
+export const CONTEXT_MENU_COMMAND_NAMES = { explain: 'Explain', translate: 'Translate' } as const;
 
 export const PING_LIST = { type: { own: 'own', every: 'every' }, timezone: 'timezone' } as const;
 

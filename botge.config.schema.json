@@ -275,7 +275,10 @@
             "required": ["apiKeyEnv", "baseUrl", "model"],
 
             "properties": {
-              "apiKeyEnv": { "type": "string", "description": "Name of the environment variable holding the API key." },
+              "apiKeyEnv": {
+                "type": "string",
+                "description": "Name of the environment variable holding the API key."
+              },
               "baseUrl": { "type": "string" },
               "model": { "type": "string" }
             }

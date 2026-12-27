@@ -35,7 +35,8 @@ type Media = DeepReadonly<{
 function smallestMp4(item: Media): string | undefined {
   let best: { readonly url?: string; readonly bitrate?: number } | undefined = undefined;
   for (const format of item.formats ?? [])
-    if (format.container === 'mp4' && (format.bitrate ?? 0) < (best?.bitrate ?? Infinity)) best = format;
+    if (format.container === 'mp4' && (format.bitrate ?? 0) < (best?.bitrate ?? Infinity))
+      best = format;
   return best?.url ?? item.url;
 }
 type Post = DeepReadonly<{

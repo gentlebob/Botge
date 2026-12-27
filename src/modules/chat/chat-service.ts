@@ -19,7 +19,13 @@ import { TagLeaderboard, type Roast } from './tag-leaderboard.ts';
 import type { LinkContent } from '../link-reader/link-reader.ts';
 import { watch } from '../link-reader/video.ts';
 import { logError } from '../../utils/public/log-error.ts';
-import { draftFromMessage, embeddableUrls, embedCount, expectedEmbedCount, imageCacheKey } from './message-to-entry.ts';
+import {
+  draftFromMessage,
+  embeddableUrls,
+  embedCount,
+  expectedEmbedCount,
+  imageCacheKey
+} from './message-to-entry.ts';
 
 export type ChatServiceOptions = {
   readonly watermarks: () => HistoryWatermarks;
@@ -60,8 +66,8 @@ const isSpoilered = (text: string, url: string): boolean =>
 
 // Rendering needs only the labels and captions, not the long sources a video was watched from.
 function withoutWatchSources(content: LinkContent): LinkContent {
-  return content.media === undefined
-    ? content
+  return content.media === undefined ?
+      content
     : {
         ...content,
         media: content.media.map(({ video: _video, storyboard: _storyboard, ...rest }) => rest)
@@ -120,7 +126,8 @@ export class ChatService {
     this.#options = options;
     this.#history = new ChatHistory(database, options.watermarks);
     this.tags = new TagLeaderboard(database, this.#history, options.tagLeaderboard, options.roast);
-    this.#linkMemory = options.linkMemory === undefined ? undefined : new LinkMemory(database, options.linkMemory);
+    this.#linkMemory =
+      options.linkMemory === undefined ? undefined : new LinkMemory(database, options.linkMemory);
 
     for (const { guildId, userId, nickname } of database.loadNicknames())
       this.#nicknames.set(`${guildId}:${userId}`, nickname);
@@ -195,7 +202,9 @@ export class ChatService {
       const images = fresh.images.map((image) => ({
         ...image,
         caption:
-          entry.images.find((old) => old.key === image.key)?.caption ?? this.#captioner?.cached(image.key) ?? null
+          entry.images.find((old) => old.key === image.key)?.caption
+          ?? this.#captioner?.cached(image.key)
+          ?? null
       }));
       const content: MessageContent = { ...fresh, images };
       if (contentOf(content) === contentOf(entry)) return entry;
@@ -226,7 +235,8 @@ export class ChatService {
   ): ChatPrompt & { readonly sharedIds: readonly number[] } {
     const entries = pick(this.#history.entries(channelId));
     const history = renderHistory(entries);
-    const memories = guild === null ? [] : (this.#linkMemory?.recall(guild.id, channelId, entries, history) ?? []);
+    const memories =
+      guild === null ? [] : (this.#linkMemory?.recall(guild.id, channelId, entries, history) ?? []);
 
     return {
       history,
@@ -262,12 +272,19 @@ export class ChatService {
     return result;
   }
 
-  async #prepare(message: Readonly<Message>, waitForLinkPreviews: boolean): Promise<ChatEntryDraft> {
+  async #prepare(
+    message: Readonly<Message>,
+    waitForLinkPreviews: boolean
+  ): Promise<ChatEntryDraft> {
     // Link reading needs only the message text, so it runs while the embeds are awaited.
     const posted = draftFromMessage(message, this.#options.maxImagesPerMessage);
-    const reading = waitForLinkPreviews ? this.#readLinks(posted.text, message.author.id) : undefined;
+    const reading =
+      waitForLinkPreviews ? this.#readLinks(posted.text, message.author.id) : undefined;
     const started = new Map(
-      posted.images.map((image) => [image.key, this.#captionInBackground(message.channelId, message, image)])
+      posted.images.map((image) => [
+        image.key,
+        this.#captionInBackground(message.channelId, message, image)
+      ])
     );
     if (waitForLinkPreviews) await this.#waitForEmbeds(message);
 
@@ -275,10 +292,11 @@ export class ChatService {
     const [images, linkContents] = await Promise.all([
       Promise.all(
         draft.images.map(async (image) => {
-          const caption = started.get(image.key) ?? this.#captionInBackground(message.channelId, message, image);
-          return caption === undefined
-            ? image
-            : { ...image, caption: await withTimeout(caption, this.#options.captionWaitMs, null) };
+          const caption =
+            started.get(image.key) ?? this.#captionInBackground(message.channelId, message, image);
+          return caption === undefined ? image : (
+              { ...image, caption: await withTimeout(caption, this.#options.captionWaitMs, null) }
+            );
         })
       ),
       // The bot's own messages are added right away, so their links are not read.
@@ -300,8 +318,8 @@ export class ChatService {
     const contents = await Promise.all(
       urls.map(async (url) => {
         const content = await withTimeout(reading.read(url), reading.waitMs, undefined);
-        return content === undefined || isSpoilered(text, url)
-          ? content
+        return content === undefined || isSpoilered(text, url) ?
+            content
           : this.#captionMedia(content, userId, deadline, watching, reading.videoPrompt);
       })
     );
@@ -324,17 +342,19 @@ export class ChatService {
       content.media.map(async (item) => {
         const left = (): number => Math.max(0, deadline - Date.now());
         const key = `watched:${item.video ?? item.url}`;
-        const watchable = videoPrompt !== undefined && (item.video ?? item.storyboard) !== undefined;
+        const watchable =
+          videoPrompt !== undefined && (item.video ?? item.storyboard) !== undefined;
         const seen = watchable ? captioner.cached(key) : undefined;
         if (seen !== undefined) return { ...item, caption: seen };
 
         const canWatch = !watching.taken && watchable;
         watching.taken ||= canWatch;
-        const grid = canWatch ? await withTimeout(watch(item, left()), left(), undefined) : undefined;
+        const grid =
+          canWatch ? await withTimeout(watch(item, left()), left(), undefined) : undefined;
         const caption = await withTimeout(
-          grid === undefined || videoPrompt === undefined
-            ? captioner.caption({ key: imageCacheKey(item.url), url: item.url }, userId)
-            : captioner.caption({ key, url: grid, prompt: videoPrompt }, userId),
+          grid === undefined || videoPrompt === undefined ?
+            captioner.caption({ key: imageCacheKey(item.url), url: item.url }, userId)
+          : captioner.caption({ key, url: grid, prompt: videoPrompt }, userId),
           left(),
           null
         );
@@ -389,12 +409,12 @@ export class ChatService {
 
   #setCaption(channelId: string, messageId: string, key: string, caption: string): void {
     this.#history.update(channelId, messageId, (entry) =>
-      entry.images.some((image) => image.key === key && image.caption === null)
-        ? {
-            ...entry,
-            images: entry.images.map((image) => (image.key === key ? { ...image, caption } : image))
-          }
-        : entry
+      entry.images.some((image) => image.key === key && image.caption === null) ?
+        {
+          ...entry,
+          images: entry.images.map((image) => (image.key === key ? { ...image, caption } : image))
+        }
+      : entry
     );
   }
 
@@ -406,7 +426,9 @@ export class ChatService {
     return {
       ...draft,
       images: draft.images.map((image) =>
-        image.caption !== null || image.spoiler ? image : { ...image, caption: captioner.cached(image.key) ?? null }
+        image.caption !== null || image.spoiler ?
+          image
+        : { ...image, caption: captioner.cached(image.key) ?? null }
       )
     };
   }
@@ -428,6 +450,8 @@ export class ChatService {
   #nickname(guild: Readonly<Guild> | null, userId: string): string | undefined {
     if (guild === null) return undefined;
 
-    return guild.members.cache.get(userId)?.displayName ?? this.#nicknames.get(`${guild.id}:${userId}`);
+    return (
+      guild.members.cache.get(userId)?.displayName ?? this.#nicknames.get(`${guild.id}:${userId}`)
+    );
   }
 }

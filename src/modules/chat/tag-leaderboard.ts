@@ -29,7 +29,10 @@ export class TagLeaderboard {
   readonly #settings: LlmChatTagLeaderboardSettings | undefined;
   readonly #roast: Roast | undefined;
   readonly #shownAt = new Map<string, number>();
-  readonly #roasts = new Map<string, { readonly key: string; readonly text: Promise<string | undefined> }>();
+  readonly #roasts = new Map<
+    string,
+    { readonly key: string; readonly text: Promise<string | undefined> }
+  >();
 
   public constructor(
     database: Readonly<ChatDatabase>,
@@ -50,7 +53,8 @@ export class TagLeaderboard {
   public due(channelId: string): boolean {
     if (this.#settings === undefined) return false;
     const seq = this.#history.entries(channelId).at(-1)?.seq ?? 0;
-    if (seq - (this.#shownAt.get(channelId) ?? -Infinity) < this.#settings.cooldownMessages) return false;
+    if (seq - (this.#shownAt.get(channelId) ?? -Infinity) < this.#settings.cooldownMessages)
+      return false;
     if (Math.random() >= this.#settings.chance) return false;
 
     this.#shownAt.set(channelId, seq);
@@ -59,13 +63,13 @@ export class TagLeaderboard {
 
   public async show(guildId: string, channelId: string): Promise<string> {
     const top = this.#database.topTaggers(guildId, RANKS.length);
-    return renderLeaderboard(top, top.length === 0 ? undefined : await this.#roastFor(channelId, top[0]));
+    return renderLeaderboard(
+      top,
+      top.length === 0 ? undefined : await this.#roastFor(channelId, top[0])
+    );
   }
 
-  async #roastFor(
-    channelId: string,
-    { userId, count }: Tagger
-  ): Promise<string | undefined> {
+  async #roastFor(channelId: string, { userId, count }: Tagger): Promise<string | undefined> {
     const key = `${userId}:${count}`;
     const known = this.#roasts.get(channelId);
     if (known?.key === key) return known.text;

@@ -14,10 +14,7 @@ const MAX_LINK_MEMORIES_PER_GUILD = 200;
 // Captions not used for this long are deleted on startup.
 const CAPTION_RETENTION_MS = 90 * 24 * 60 * 60 * 1000;
 
-export type StoredChatEntry = {
-  readonly channelId: string;
-  readonly entry: ChatEntry;
-};
+export type StoredChatEntry = { readonly channelId: string; readonly entry: ChatEntry };
 
 export type StoredNickname = {
   readonly guildId: string;

@@ -30,9 +30,18 @@ export function storyboardFrames(spec: string): StoryboardFrame[] | undefined {
   const sizes = levels.map((level) => level.split('#'));
   const found = sizes.findIndex(([width]) => Number(width) >= MIN_FRAME_WIDTH);
   const index = found === -1 ? sizes.length - 1 : found;
-  const [width = 0, height = 0, total = 0, columns = 0, rows = 0, , name = '', sigh] = (sizes[index] ?? []).map(
-    (field, i) => (i < 5 ? Number(field) : field)
-  ) as [number?, number?, number?, number?, number?, unknown?, string?, string?];
+  const [width = 0, height = 0, total = 0, columns = 0, rows = 0, , name = '', sigh] = (
+    sizes[index] ?? []
+  ).map((field, i) => (i < 5 ? Number(field) : field)) as [
+    number?,
+    number?,
+    number?,
+    number?,
+    number?,
+    unknown?,
+    string?,
+    string?
+  ];
   if (!(total > 0) || !(columns > 0) || !(rows > 0) || sigh === undefined) return undefined;
 
   return Array.from({ length: FRAMES }, (_, i) => {
@@ -128,14 +137,27 @@ const tiled = (inputs: readonly string[], filters: readonly string[]): readonly 
  */
 export async function watchVideo(url: string, timeoutMs: number): Promise<string | undefined> {
   return grid(url, timeoutMs, async (dir, left) => {
-    const { bytes } = await safeFetchBytes(url, { timeoutMs: left(), maxBytes: MAX_VIDEO_BYTES + 1 });
+    const { bytes } = await safeFetchBytes(url, {
+      timeoutMs: left(),
+      maxBytes: MAX_VIDEO_BYTES + 1
+    });
     if (bytes.length > MAX_VIDEO_BYTES) throw new Error(`Video over ${MAX_VIDEO_BYTES} bytes`);
 
     const video = join(dir, 'video.mp4');
     await writeFile(video, bytes);
     const probe = await run(
       'ffprobe',
-      ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'packet=pts_time:format=duration,start_time', '-of', 'json', video],
+      [
+        '-v',
+        'error',
+        '-select_streams',
+        'v:0',
+        '-show_entries',
+        'packet=pts_time:format=duration,start_time',
+        '-of',
+        'json',
+        video
+      ],
       { timeout: Math.min(left(), FFMPEG_TIMEOUT_MS), maxBuffer: 16 * 1024 * 1024 }
     );
     const { format, packets = [] } = JSON.parse(probe.stdout) as {
@@ -152,19 +174,35 @@ export async function watchVideo(url: string, timeoutMs: number): Promise<string
       times.findLast((time) => Math.floor(slot(time) + 1e-6) <= n)
     ).filter((time) => time !== undefined);
     const tie =
-      !Number.isInteger(seconds * 1000) && times.some((time) => Math.abs(slot(time) - Math.round(slot(time))) < 1e-5);
-    if (seconds <= SEEK_OVER_SECONDS || tie || picks.length < FRAMES || picks.at(-1) === times.at(-1))
+      !Number.isInteger(seconds * 1000)
+      && times.some((time) => Math.abs(slot(time) - Math.round(slot(time))) < 1e-5);
+    if (
+      seconds <= SEEK_OVER_SECONDS
+      || tie
+      || picks.length < FRAMES
+      || picks.at(-1) === times.at(-1)
+    )
       return ['-i', video, '-vf', `fps=${FRAMES}/${seconds},scale=320:-2,tile=3x2`];
 
     return tiled(
-      picks.flatMap((time) => ['-threads', '1', '-ss', Math.max(0, time - 0.0005).toFixed(6), '-i', video]),
+      picks.flatMap((time) => [
+        '-threads',
+        '1',
+        '-ss',
+        Math.max(0, time - 0.0005).toFixed(6),
+        '-i',
+        video
+      ]),
       picks.map(() => 'trim=end_frame=1')
     );
   });
 }
 
 /** The same grid from a YouTube storyboard spec, which needs no video download. */
-export async function watchStoryboard(spec: string, timeoutMs: number): Promise<string | undefined> {
+export async function watchStoryboard(
+  spec: string,
+  timeoutMs: number
+): Promise<string | undefined> {
   return grid('storyboard', timeoutMs, async (dir, left) => {
     const frames = storyboardFrames(spec);
     if (frames === undefined) throw new Error(`Unreadable storyboard: ${spec.slice(0, 80)}`);
@@ -178,7 +216,10 @@ export async function watchStoryboard(spec: string, timeoutMs: number): Promise<
       })
     );
     const inputs = frames.flatMap(({ sheetUrl }) => ['-i', files[sheets.indexOf(sheetUrl)] ?? '']);
-    return tiled(inputs, frames.map(({ crop }) => crop));
+    return tiled(
+      inputs,
+      frames.map(({ crop }) => crop)
+    );
   });
 }
 

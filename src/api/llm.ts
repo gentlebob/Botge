@@ -85,13 +85,17 @@ async function requestClaude(
     .flatMap<OpenAI.Responses.ResponseInputContent | string>(
       (item) => (item as OpenAI.Responses.EasyInputMessage).content
     )
-    .flatMap((part: Readonly<OpenAI.Responses.ResponseInputContent> | string): Anthropic.ContentBlockParam[] => {
-      if (typeof part === 'string') return [{ type: 'text', text: part }];
-      if (part.type === 'input_text') return [{ type: 'text', text: part.text }];
-      if (part.type === 'input_image' && typeof part.image_url === 'string')
-        return [{ type: 'image', source: { type: 'url', url: part.image_url } }];
-      return [];
-    });
+    .flatMap(
+      (
+        part: Readonly<OpenAI.Responses.ResponseInputContent> | string
+      ): Anthropic.ContentBlockParam[] => {
+        if (typeof part === 'string') return [{ type: 'text', text: part }];
+        if (part.type === 'input_text') return [{ type: 'text', text: part.text }];
+        if (part.type === 'input_image' && typeof part.image_url === 'string')
+          return [{ type: 'image', source: { type: 'url', url: part.image_url } }];
+        return [];
+      }
+    );
 
   const response = await claude.messages.create({
     model,
@@ -103,9 +107,9 @@ async function requestClaude(
 
   return {
     text:
-      response.stop_reason === 'refusal' ? '' : (
-        response.content.map((block) => (block.type === 'text' ? block.text : '')).join('')
-      ),
+      response.stop_reason === 'refusal' ?
+        ''
+      : response.content.map((block) => (block.type === 'text' ? block.text : '')).join(''),
     inputTokens: response.usage.input_tokens,
     cachedInputTokens: response.usage.cache_read_input_tokens ?? undefined,
     outputTokens: response.usage.output_tokens

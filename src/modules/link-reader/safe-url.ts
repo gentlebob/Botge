@@ -10,14 +10,14 @@ function isPrivateIpv4(host: string): boolean {
 
   const [a = 0, b = 0] = octets;
   return (
-    a === 0 ||
-    a === 10 ||
-    a === 127 ||
-    a >= 224 ||
-    (a === 100 && b >= 64 && b <= 127) ||
-    (a === 169 && b === 254) ||
-    (a === 172 && b >= 16 && b <= 31) ||
-    (a === 192 && b === 168)
+    a === 0
+    || a === 10
+    || a === 127
+    || a >= 224
+    || (a === 100 && b >= 64 && b <= 127)
+    || (a === 169 && b === 254)
+    || (a === 172 && b >= 16 && b <= 31)
+    || (a === 192 && b === 168)
   );
 }
 
@@ -31,17 +31,17 @@ export function isSafeUrl(url: string): boolean {
   const { protocol, username, password, hostname } = new URL(url);
   const host = hostname.toLowerCase().replace(/\.$/, '');
   return (
-    (protocol === 'http:' || protocol === 'https:') &&
-    username === '' &&
-    password === '' &&
-    host !== '' &&
+    (protocol === 'http:' || protocol === 'https:')
+    && username === ''
+    && password === ''
+    && host !== ''
     // A name without a dot is a container or LAN hostname (http://chromadb:8000).
-    host.includes('.') &&
+    && host.includes('.')
     // IPv6 literals are not worth parsing.
-    !host.startsWith('[') &&
-    host !== 'localhost' &&
-    !PRIVATE_SUFFIXES.some((suffix) => host.endsWith(suffix)) &&
-    !isPrivateIpv4(host)
+    && !host.startsWith('[')
+    && host !== 'localhost'
+    && !PRIVATE_SUFFIXES.some((suffix) => host.endsWith(suffix))
+    && !isPrivateIpv4(host)
   );
 }
 

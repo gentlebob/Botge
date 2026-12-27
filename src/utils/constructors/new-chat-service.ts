@@ -40,8 +40,9 @@ export function newChatService(
     : '🔗 Link reading off; set llm.chat.linkReading.enabled to read linked posts, videos and pages'
   );
   console.log(
-    linkMemory.enabled ? '🧠 Link memory on'
-    : '🧠 Link memory off; set llm.chat.linkMemory.enabled to remember good links and bring them back'
+    linkMemory.enabled ? '🧠 Link memory on' : (
+      '🧠 Link memory off; set llm.chat.linkMemory.enabled to remember good links and bring them back'
+    )
   );
 
   return new ChatService(database, captioner, {
@@ -66,7 +67,8 @@ export function newChatService(
         }
       : undefined,
     tagLeaderboard: tagLeaderboard.enabled ? tagLeaderboard : undefined,
-    roast: async (userId, channelId, history) => roastTagger({ openai, userId, channelId }, history),
+    roast: async (userId, channelId, history) =>
+      roastTagger({ openai, userId, channelId }, history),
     linkMemory:
       linkMemory.enabled ?
         {

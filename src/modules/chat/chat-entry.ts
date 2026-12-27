@@ -12,10 +12,7 @@
 
 import type { LinkContent } from '../link-reader/link-reader.ts';
 
-export type ChatUserRef = {
-  readonly id: string;
-  readonly handle: string;
-};
+export type ChatUserRef = { readonly id: string; readonly handle: string };
 
 export type ChatImage = {
   // Caption cache key: the URL without Discord's expiring signature.
@@ -134,7 +131,9 @@ export function renderEntry(entry: ChatEntry, firstSeq: number): string {
 
   const contents = entry.linkContents ?? [];
   // A preview of a link that was read in full adds nothing.
-  const read = new Set(contents.flatMap((c) => (c.unavailable === true ? [] : [normalizeUrl(c.url)])));
+  const read = new Set(
+    contents.flatMap((c) => (c.unavailable === true ? [] : [normalizeUrl(c.url)]))
+  );
 
   return [
     `#${entry.seq} @${entry.author.handle}${reply}: ${text}`.trimEnd(),

@@ -32,19 +32,28 @@ export function messageContextMenuCommandHandler(apiManager: Readonly<ApiManager
         const instructions = withEmojiInstruction(explain, explain.instructions);
 
         const { text, links, images } = draftFromMessage(interaction.targetMessage, Infinity);
-        const content = [text, ...links.flatMap(({ author, title, description }) => [author, title, description])]
+        const content = [
+          text,
+          ...links.flatMap(({ author, title, description }) => [author, title, description])
+        ]
           .filter(Boolean)
           .join('\n');
         const input: OpenAIResponseInput = [
           {
             role: 'user',
-            content: explain.prompt.replaceAll('{content}', () => (content !== '' ? `"${content}"` : ''))
+            content: explain.prompt.replaceAll('{content}', () =>
+              content !== '' ? `"${content}"` : ''
+            )
           }
         ];
         if (images.length > 0)
           input.push({
             role: 'user',
-            content: images.map(({ url }) => ({ type: 'input_image', image_url: url, detail: explain.imageDetail }))
+            content: images.map(({ url }) => ({
+              type: 'input_image',
+              image_url: url,
+              detail: explain.imageDetail
+            }))
           });
 
         const messageContent = await createLlmResponse(

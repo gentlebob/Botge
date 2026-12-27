@@ -32,10 +32,10 @@ The local databases and services can contain the following:
 - scheduled ping times, user IDs, channel IDs, optional ping messages, selected user IDs, and ping
   status.
 
-Guild settings, emote settings, and user preferences remain stored until deleted by the
-relevant command or by the Botge operator. Scheduled pings are normally deleted after they are
-delivered; a pending ping remains stored until then. Operators should configure and purge their
-databases according to their intended retention period.
+Guild settings, emote settings, and user preferences remain stored until deleted by the relevant
+command or by the Botge operator. Scheduled pings are normally deleted after they are delivered; a
+pending ping remains stored until then. Operators should configure and purge their databases
+according to their intended retention period.
 
 Botge writes operational and error output to its process logs. In the AI chat feature, logs can
 include prompts, generated replies, and error details. Log retention is controlled by the operator's
