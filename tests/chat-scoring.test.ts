@@ -15,12 +15,25 @@ vi.mock('src/api/config/llm-config.ts', () => ({
       botName: 'Botge',
       options: {},
       reactions: { enabled: true, prompt: [':om2: is for', 'funny.'] },
-      systemPrompts: { scoreReplyOpportunity: 'Score it.', generateReply: replyPromptMock }
+      systemPrompts: {
+        scoreReplyOpportunity: 'Score it.',
+        generateReply: replyPromptMock,
+        format: 'How to read.',
+        sharedLinks: 'Shared:',
+        scoreTask: 'Should Botge reply?',
+        scoreReaction: 'Add "react", one of [{reactions}].',
+        replyTask: 'Write your reply.',
+        replyReaction: 'Or react with one of [{reactions}].',
+        replyOutput: 'Use <reply>.',
+        judgeLink: 'Rate the link.\n{criteria}\nJSON only.',
+        roastTagger: 'Roast them.'
+      }
     }
   }
 }));
 
-const { generateReply, scoreReplyOpportunity } = await import('src/api/chat.ts');
+const { generateReply, judgeLink, roastTagger, scoreReplyOpportunity } =
+  await import('src/api/chat.ts');
 
 const context = { openai: {} as never, userId: 'u', channelId: 'c' };
 const prompt = { history: '#1 @a: hi', participants: 'a' };
@@ -43,14 +56,13 @@ describe('scoreReplyOpportunity', () => {
 
   test('offers the allowed reactions only when there are some', async () => {
     await score('{}', [':om2:', '👀']);
-    expect(sentContent()).toContain('the one of [:om2:, 👀]');
-    expect(sentContent()).toContain('or null for plain chat.\n:om2: is for\nfunny.');
+    expect(sentContent()).toMatch(
+      /\[Instructions\]\nHow to read\.\n\nScore it\.\n\nShould Botge reply\? Add "react", one of \[:om2:, 👀\]\.\n:om2: is for\nfunny\.$/
+    );
 
     await score('{}');
     expect(sentContent()).not.toContain('"react"');
-    expect(sentContent()).toMatch(
-      /\n\nShould Botge reply to \[Recent chat\]\? Respond with JSON only\.$/
-    );
+    expect(sentContent()).toMatch(/\n\nShould Botge reply\?$/);
   });
 
   test.each([
@@ -96,15 +108,34 @@ describe('generateReply', () => {
     expect(await reply()).toContain('\n\nBe loud.\n\nWrite your reply');
   });
 
+  test('offers the allowed reactions between the task and the output format', async () => {
+    requestLlmMock.mockResolvedValue({ text: 'ok' });
+    await generateReply(context, prompt, [':om2:', '👀']);
+    expect(sentContent()).toMatch(
+      /\n\nWrite your reply\.\n\nOr react with one of \[:om2:, 👀\]\.\n:om2: is for\nfunny\.\n\nUse <reply>\.$/
+    );
+  });
+
   test('puts the shared links after [Participants], before the task, and only when there are some', async () => {
     const plain = await reply();
     expect(plain).toMatch(/^\[Recent chat\]\n#1 @a: hi\n\n\[Participants\]\na\n\n\[Instructions\]/);
     expect(await reply('')).toBe(plain);
     expect(await reply('@bob shared u: s')).toBe(
-      plain.replace(
-        '\n\n[Instructions]',
-        '\n\n[Shared earlier] (links posted before that relate to this talk; bring one up only if it really fits)\n@bob shared u: s\n\n[Instructions]'
-      )
+      plain.replace('\n\n[Instructions]', '\n\nShared:\n@bob shared u: s\n\n[Instructions]')
     );
   });
+});
+
+test('judgeLink puts the criteria, taken literally, into its prompt', async () => {
+  requestLlmMock.mockResolvedValue({ text: '{}' });
+  await judgeLink(context, '#1 @a: link', "High for $& and '$1'.");
+  expect(sentContent()).toMatch(
+    /\[Instructions\]\nRate the link\.\nHigh for \$& and '\$1'\.\nJSON only\.$/
+  );
+});
+
+test('roastTagger sends its prompt after the format note', async () => {
+  requestLlmMock.mockResolvedValue({ text: 'dry' });
+  expect(await roastTagger(context, '#1 @a: hi')).toBe('dry');
+  expect(sentContent()).toMatch(/\[Instructions\]\nHow to read\.\n\nRoast them\.$/);
 });

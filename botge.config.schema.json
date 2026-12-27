@@ -360,6 +360,51 @@
                   },
 
                   "description": "Instructions for writing the reply: one of these prompts is picked at random by weight for each reply. Placed after the chat history so both requests share a cacheable prefix."
+                },
+
+                "format": {
+                  "$ref": "#/properties/llm/$defs/promptLines",
+                  "description": "How to read [Recent chat] and [Participants]. Starts the instructions of every request about the chat except judgeLink."
+                },
+
+                "sharedLinks": {
+                  "$ref": "#/properties/llm/$defs/promptLines",
+                  "description": "Heading above the earlier shared links that fit the talk (see linkMemory); sent only when there are some."
+                },
+
+                "scoreTask": {
+                  "$ref": "#/properties/llm/$defs/promptLines",
+                  "description": "The question that follows scoreReplyOpportunity. The answer must be JSON."
+                },
+
+                "scoreReaction": {
+                  "$ref": "#/properties/llm/$defs/promptLines",
+                  "description": "Follows scoreTask when reactions are on; reactions.prompt comes after it. Must ask for a \"react\" field. \"{reactions}\" is replaced by the allowed emoji."
+                },
+
+                "replyTask": {
+                  "$ref": "#/properties/llm/$defs/promptLines",
+                  "description": "The task and its rules, sent after whichever generateReply prompt was picked."
+                },
+
+                "replyReaction": {
+                  "$ref": "#/properties/llm/$defs/promptLines",
+                  "description": "Follows replyTask when the bot may answer with a reaction; reactions.prompt comes after it. Must ask for the bare emoji as the whole output. \"{reactions}\" is replaced by the allowed emoji."
+                },
+
+                "replyOutput": {
+                  "$ref": "#/properties/llm/$defs/promptLines",
+                  "description": "Ends the reply instructions. The bot sends the text between <reply> and </reply>, or the last paragraph when the tags are missing."
+                },
+
+                "judgeLink": {
+                  "$ref": "#/properties/llm/$defs/promptLines",
+                  "description": "Instructions for rating a shared link. \"{criteria}\" is replaced by linkMemory.prompt. Must ask for JSON with importance, summary and keywords."
+                },
+
+                "roastTagger": {
+                  "$ref": "#/properties/llm/$defs/promptLines",
+                  "description": "Instructions for the line under the top name on the tag leaderboard, also used by /tagger."
                 }
               },
 
@@ -592,7 +637,7 @@
                 },
                 "prompt": {
                   "$ref": "#/properties/llm/$defs/promptLines",
-                  "description": "How the judge rates a link. The bot adds the post and the JSON answer format (importance, summary, keywords)."
+                  "description": "How the judge rates a link. Replaces \"{criteria}\" in systemPrompts.judgeLink."
                 }
               },
               "required": ["enabled"]
@@ -634,7 +679,7 @@
                 },
                 "prompt": {
                   "$ref": "#/properties/llm/$defs/promptLines",
-                  "description": "How to pick a reaction, added to the scoring instructions. The bot adds the \"react\" field and the list of allowed emoji. Name the server's emoji to steer it, e.g. \"a cursed or absurd post gets :WTF:\"."
+                  "description": "How to pick a reaction, sent after systemPrompts.scoreReaction or systemPrompts.replyReaction, which list the allowed emoji. Name the server's emoji to steer it, e.g. \"a cursed or absurd post gets :WTF:\"."
                 }
               },
               "required": ["enabled"]

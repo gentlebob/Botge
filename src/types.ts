@@ -144,7 +144,7 @@ export type LlmChatLinkMemorySettings = {
   // A memory brought up this often in a channel is paused until this many messages came in.
   readonly pauseAfterMentions: number;
   readonly pauseForMessages: number;
-  // How the judge rates a link, as lines; the JSON answer format is added by the bot.
+  // How the judge rates a link, as lines; fills {criteria} in systemPrompts.judgeLink.
   readonly prompt: readonly string[];
 };
 
@@ -162,11 +162,23 @@ export type LlmChatReactionsSettings = {
   readonly cooldownSeconds: number;
   // Chance a valid suggestion is acted on.
   readonly chance: number;
-  // How to pick a reaction, as lines; the "react" field and the allowed list are added by the bot.
+  // How to pick a reaction, as lines; sent after systemPrompts.scoreReaction or replyReaction.
   readonly prompt: readonly string[];
 };
 
 export type Weighted<T> = { readonly value: T; readonly weight: number };
+
+// The chat prompts that have a default; botge.config.schema.json says what each one is for.
+export type LlmChatTaskPrompt =
+  | 'format'
+  | 'sharedLinks'
+  | 'scoreTask'
+  | 'scoreReaction'
+  | 'replyTask'
+  | 'replyReaction'
+  | 'replyOutput'
+  | 'judgeLink'
+  | 'roastTagger';
 
 type LlmChatSettings = {
   readonly enabled: true;
@@ -185,7 +197,7 @@ export type LlmChatEnabledConfig = LlmEndpointConfig
     readonly tagLeaderboard: Feature<LlmChatTagLeaderboardSettings>;
     // Merged over options when generating the reply (not when scoring).
     readonly replyOptions: LlmRequestOptions;
-    readonly systemPrompts: {
+    readonly systemPrompts: Readonly<Record<LlmChatTaskPrompt, string>> & {
       readonly scoreReplyOpportunity: string;
       // Picks one of the configured prompts at random, by weight.
       readonly generateReply: () => string;
@@ -209,7 +221,7 @@ export type LlmChatConfigJson =
         readonly reactions?: FeatureJson<LlmChatReactionsSettings>;
         readonly tagLeaderboard?: FeatureJson<LlmChatTagLeaderboardSettings>;
         readonly replyOptions?: LlmRequestOptions;
-        readonly systemPrompts: {
+        readonly systemPrompts: Readonly<Partial<Record<LlmChatTaskPrompt, readonly string[]>>> & {
           readonly scoreReplyOpportunity: readonly string[];
           readonly generateReply: readonly {
             readonly weight: number;
