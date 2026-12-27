@@ -88,6 +88,7 @@ describe('generateReply', () => {
   ])('sends only the message out of %j', async (text, sent) => {
     requestLlmMock.mockResolvedValue({ text });
     expect(await generateReply(context, prompt)).toBe(sent);
+  });
 
   test('picks a prompt anew for every reply', async () => {
     replyPromptMock.mockReturnValueOnce('Be dry.').mockReturnValueOnce('Be loud.');
