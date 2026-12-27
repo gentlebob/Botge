@@ -205,7 +205,8 @@ export async function chatMessageCreateHandler(
     return;
   }
 
-  if (replyText !== undefined) replyText = renderEmojis(replyText, [...(message.guild?.emojis.cache.values() ?? [])]);
+  if (replyText !== undefined)
+    replyText = renderEmojis(replyText, [...(message.guild?.emojis.cache.values() ?? [])]);
 
   // 6. Not replying: react instead, when the model suggested one and the gate allows it.
   if (replyText === undefined || replyText === '') {
