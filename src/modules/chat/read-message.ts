@@ -11,7 +11,7 @@ const MAX_PICTURES = 6;
 const READ_TIMEOUT_MS = 6000;
 const WATCH_TIMEOUT_MS = 15_000;
 
-type Media = Partial<LinkMedia>;
+type Media = Partial<Pick<LinkMedia, 'url' | 'video' | 'storyboard'>>;
 
 /** Everything a message shows: its text, what its links say, and pictures, with videos as frames. */
 export async function readMessage(
