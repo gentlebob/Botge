@@ -14,7 +14,6 @@ import { pingListHandler } from '../../../handlers/command-handlers/ping-list.ts
 import { chatgptHandler } from '../../../handlers/command-handlers/openai.ts';
 import { pingMeHandler } from '../../../handlers/command-handlers/ping-me.ts';
 import { steamHandler } from '../../../handlers/command-handlers/steam.ts';
-import { clearHandler } from '../../../handlers/command-handlers/clear.ts';
 import { clipHandler } from '../../../handlers/command-handlers/clip.ts';
 import { reposterHandler } from '../../../handlers/command-handlers/reposter.ts';
 import { taggerHandler } from '../../../handlers/command-handlers/tagger.ts';
@@ -74,7 +73,6 @@ export function createCommandHandlers(
     ],
     [SLASH_COMMAND_NAMES.poe2, steamHandler('2694490')],
     [SLASH_COMMAND_NAMES.clip, clipHandler(messageBuilderManager.twitchClipMessageBuilders)],
-    [SLASH_COMMAND_NAMES.clear, clearHandler(client)],
     [SLASH_COMMAND_NAMES.reposter, reposterHandler(databaseManager.repostDatabase)],
     [SLASH_COMMAND_NAMES.tagger, taggerHandler(chat)]
   ]);

@@ -33,7 +33,6 @@ export const SLASH_COMMAND_NAMES = {
   poe2: 'poe2',
   settings: 'settings',
   pingList: 'pinglist',
-  clear: 'clear',
   reposter: 'reposter',
   tagger: 'tagger'
 } as const;
@@ -279,11 +278,6 @@ const tagger: ReadonlySlashCommandOptionsOnlyBuilder = new SlashCommandBuilder()
   .setDescription('Who tags Botge the most')
   .setContexts(InteractionContextType.Guild);
 
-const clear: ReadonlySlashCommandOptionsOnlyBuilder = new SlashCommandBuilder()
-  .setName(SLASH_COMMAND_NAMES.clear)
-  .setDescription('Clear messages in this channel.')
-  .setContexts(InteractionContextType.Guild);
-
 const explain: ReadonlyContextMenuCommandBuilder = new ContextMenuCommandBuilder()
   .setName(CONTEXT_MENU_COMMAND_NAMES.explain)
   .setType(ApplicationCommandType.Message)
@@ -318,7 +312,6 @@ export function getCommands(
       poe2,
       settings,
       pingList,
-      clear,
       reposter,
       tagger
     ];
