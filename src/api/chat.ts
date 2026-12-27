@@ -182,8 +182,10 @@ export async function generateReply(
     reactions.enabled && allowedReactions.length > 0 ?
       `\n\nIf the last message is only a laugh, thanks, agreement, or a greeting, react instead of replying. A question or request usually gets words; react only when that alone answers it. When you react, your whole output is one of [${allowedReactions.join(', ')}], with no other text.\n${reactions.prompt.join('\n')}`
     : '';
-  const taskPrompt = `[Instructions]\n${FORMAT_NOTE}\n\n${systemPrompts.generateReply}\n\nWrite your reply to the last message in [Recent chat] as ${botName}, a bot. Never tell anyone to hurt themselves. Call people by their name from [Participants], never by @handle. Don't reuse a joke, callback or catchphrase from your own recent messages; find a new angle. One short sentence of at most 20 words, not a chain of clauses, without a "#id @handle:" prefix. If you were asked something, the sentence has to answer it: give your best guess, and if you really don't know, say so without mocking the question.${reactNote}\n\nPut only the final message between <reply> and </reply>.`;
+  const taskPrompt = `[Instructions]\n${FORMAT_NOTE}\n\n${systemPrompts.generateReply()}\n\nWrite your reply to the last message in [Recent chat] as ${botName}, a bot. Never tell anyone to hurt themselves. Call people by their name from [Participants], never by @handle. Don't reuse a joke, callback or catchphrase from your own recent messages; find a new angle. One short sentence of at most 20 words, not a chain of clauses, without a "#id @handle:" prefix. If you were asked something, the sentence has to answer it: give your best guess, and if you really don't know, say so without mocking the question.${reactNote}\n\nPut only the final message between <reply> and </reply>.`;
 
   const raw = await sendChatPrompt(context, prompt, taskPrompt, replyOptions);
-  return (raw.split(raw.includes('<reply>') ? '<reply>' : '\n\n').at(-1) ?? '').replace(/<\/reply>[^]*/, '').trim();
+  return (raw.split(raw.includes('<reply>') ? '<reply>' : '\n\n').at(-1) ?? '')
+    .replace(/<\/reply>[^]*/, '')
+    .trim();
 }
