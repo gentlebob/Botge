@@ -209,6 +209,16 @@ describe('reactions', () => {
     expect(sent(reply)).toBe(answer);
   });
 
+  test.each([
+    ['nice one :peepoCute:', 'nice one <:peepoCute:7>'],
+    ['nice one :Strongge:', 'nice one'],
+    ['at 10:30:20 <a:wave:5> https://a.test/x:y:z', 'at 10:30:20 <a:wave:5> https://a.test/x:y:z']
+  ])('turns emote names into emotes in %j', async (answer, shown) => {
+    generateReplyMock.mockResolvedValueOnce(answer);
+    const { reply } = await run({ text: '@bot why', mention: true, emojis: [['peepoCute', '7']] });
+    expect(sent(reply)).toBe(shown);
+  });
+
   test('answers the tag, not a message that came in after it', async () => {
     const append: ChatHistory['append'] = Reflect.get(ChatHistory.prototype, 'append');
     vi.spyOn(ChatHistory.prototype, 'append').mockImplementation(function (this: ChatHistory, channelId, draft) {

@@ -80,7 +80,8 @@ describe('generateReply', () => {
     ['Last message asks why.\n\n<reply>because</reply>', 'because'],
     ['<reply>because', 'because'],
     ['<reply>🔥</reply>\ndone', '🔥'],
-    ['because', 'because']
+    ['because', 'because'],
+    ['Last message asks why. Reply short.\n\na draft. Maybe a new angle.\n\nbecause', 'because']
   ])('sends only the message out of %j', async (text, sent) => {
     requestLlmMock.mockResolvedValue({ text });
     expect(await generateReply(context, prompt)).toBe(sent);
