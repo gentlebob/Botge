@@ -341,7 +341,7 @@
 
                 "generateReply": {
                   "type": "array",
-                  "minItems": 1,
+                  "contains": { "properties": { "weight": { "minimum": 1 } } },
 
                   "items": {
                     "type": "object",
@@ -350,9 +350,9 @@
                     "properties": {
                       "weight": {
                         "type": "integer",
-                        "minimum": 1,
+                        "minimum": 0,
 
-                        "description": "How often this prompt is picked, relative to the others: weight 3 is picked three times as often as weight 1."
+                        "description": "How often this prompt is picked, relative to the others: weight 3 is picked three times as often as weight 1. 0 turns the prompt off; at least one prompt needs a weight above 0."
                       },
 
                       "prompt": { "$ref": "#/properties/llm/$defs/promptLines" }

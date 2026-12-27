@@ -37,6 +37,8 @@ describe('weightedPicker', () => {
     [[1, 2, 3, 4]],
     [[10, 1, 1, 1, 7]],
     [[1, 100, 1]],
+    [[0, 1]],
+    [[2, 0, 0, 3, 0]],
     [[7, 7, 1, 9, 2, 13]]
   ])('picks in exact proportion to the weights %j', (weights) => {
     expect(countOutcomes(weights)).toEqual(weights.map((weight) => weight * weights.length));
@@ -51,9 +53,18 @@ describe('weightedPicker', () => {
       expect(['a', 'b']).toContain(weightedPicker(items, () => roll)());
   });
 
-  test('rejects an empty list and weights that are not positive integers', () => {
-    expect(() => weightedPicker([])).toThrow('at least one item');
-    for (const weight of [0, -1, 1.5, NaN, undefined as unknown as number])
-      expect(() => weightedPicker([{ value: 'a', weight }])).toThrow('positive integer');
+  test('never picks weight 0, even at the lowest roll', () => {
+    const items = [
+      { value: 'off', weight: 0 },
+      { value: 'on', weight: 1 }
+    ];
+    expect(weightedPicker(items, () => 0)()).toBe('on');
+  });
+
+  test('rejects lists with nothing to pick and weights that are not integers of 0 or more', () => {
+    for (const items of [[], [{ value: 'a', weight: 0 }]])
+      expect(() => weightedPicker(items)).toThrow('at least one item');
+    for (const weight of [-1, 1.5, NaN, undefined as unknown as number])
+      expect(() => weightedPicker([{ value: 'a', weight }])).toThrow('integer of 0 or more');
   });
 });
