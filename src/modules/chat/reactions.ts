@@ -60,6 +60,20 @@ export function resolveReaction(
   );
 }
 
+/** Turn `:name:` into the guild's emoji, or drop it when there is none. */
+export function renderEmojis(
+  text: string,
+  emojis: readonly { readonly id: string; readonly name: string | null; readonly animated?: boolean | null }[]
+): string {
+  return text
+    .replace(/<a?:\w+:\d+>|(?<!\w):([a-z]\w+):(?!\w)/gi, (all, name?: string) => {
+      if (name === undefined) return all;
+      const found = emojis.find((emoji) => emoji.name === name);
+      return found === undefined ? '' : `<${found.animated === true ? 'a' : ''}:${name}:${found.id}>`;
+    })
+    .trim();
+}
+
 /** Whether the channel's reaction cooldown has passed and the chance roll succeeds. */
 export function canReact(
   channelId: string,

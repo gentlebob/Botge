@@ -18,6 +18,7 @@ import {
   customEmojiIds,
   isRateLimited,
   markReacted,
+  renderEmojis,
   resolveReaction
 } from '../../modules/chat/reactions.ts';
 import { isRepeat, trimReply } from '../../modules/chat/repetition.ts';
@@ -151,7 +152,7 @@ export async function chatMessageCreateHandler(
       );
       ({ sharedIds } = replyPrompt);
       const text = await generateReply(context, replyPrompt, directMention ? allowed : []);
-      return behavior.maxReplyChars === undefined ? text : trimReply(text, behavior.maxReplyChars);
+      return trimReply(text, behavior.maxReplyChars ?? 1900);
     });
 
   let scoring: ScoreReplyOpportunityResult | undefined = undefined;
@@ -203,6 +204,8 @@ export async function chatMessageCreateHandler(
     }
     return;
   }
+
+  if (replyText !== undefined) replyText = renderEmojis(replyText, [...(message.guild?.emojis.cache.values() ?? [])]);
 
   // 6. Not replying: react instead, when the model suggested one and the gate allows it.
   if (replyText === undefined || replyText === '') {
