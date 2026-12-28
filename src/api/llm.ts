@@ -75,11 +75,29 @@ async function requestOnce(
   };
 }
 
+// Claude only caches up to the end of a block it is told to cache, so a growing history has to be
+// cut at the same places every time. A chunk is about 1000 tokens; under 512, Claude won't cache.
+// Kept for an hour: chat pauses often outlast the default 5 minutes, and a rewrite costs more.
+const CACHE_CHUNK = /[^]{4000,}?\n/g;
+
+function cachedBlocks(text: string, stablePrefix: string): Anthropic.TextBlockParam[] {
+  const chunks = text.startsWith(stablePrefix) ? (stablePrefix.match(CACHE_CHUNK) ?? []) : [];
+  return [
+    ...chunks.map((chunk, i): Anthropic.TextBlockParam => ({
+      type: 'text',
+      text: chunk,
+      ...(i === chunks.length - 1 ? { cache_control: { type: 'ephemeral', ttl: '1h' } } : {})
+    })),
+    { type: 'text', text: text.slice(chunks.join('').length) }
+  ];
+}
+
 async function requestClaude(
   claude: Readonly<Anthropic>,
   model: string,
   input: OpenAIResponseInput,
-  instructions: string
+  instructions: string,
+  stablePrefix: string
 ): Promise<LlmResult> {
   const content = input
     .flatMap<OpenAI.Responses.ResponseInputContent | string>(
@@ -89,7 +107,7 @@ async function requestClaude(
       (
         part: Readonly<OpenAI.Responses.ResponseInputContent> | string
       ): Anthropic.ContentBlockParam[] => {
-        if (typeof part === 'string') return [{ type: 'text', text: part }];
+        if (typeof part === 'string') return cachedBlocks(part, stablePrefix);
         if (part.type === 'input_text') return [{ type: 'text', text: part.text }];
         if (part.type === 'input_image' && typeof part.image_url === 'string') {
           const [prefix, data] = part.image_url.split('base64,');
@@ -115,20 +133,27 @@ async function requestClaude(
     messages: [{ role: 'user', content }]
   });
 
+  const { usage } = response;
+  const cached = usage.cache_read_input_tokens ?? 0;
+
   return {
     text:
       response.stop_reason === 'refusal' ?
         ''
       : response.content.map((block) => (block.type === 'text' ? block.text : '')).join(''),
-    inputTokens: response.usage.input_tokens,
-    cachedInputTokens: response.usage.cache_read_input_tokens ?? undefined,
-    outputTokens: response.usage.output_tokens
+    // Claude counts cached tokens apart from input_tokens; the others include them.
+    inputTokens: usage.input_tokens + (usage.cache_creation_input_tokens ?? 0) + cached,
+    cachedInputTokens: cached,
+    outputTokens: usage.output_tokens
   };
 }
 
 /**
  * Sends a request to the configured OpenAI-compatible Responses API, or to the fallbacks if that
  * fails, and returns the reply text with the reported token usage.
+ *
+ * @param rest - `stablePrefix` is the start of the prompt that later requests repeat and only add
+ *   to. Claude caches it; the others find it by themselves.
  */
 export async function requestLlm(
   openai: ReadonlyOpenAI,
@@ -138,9 +163,11 @@ export async function requestLlm(
     instructions: string,
     userId: string,
     feature: LlmFeature,
-    channelId: string
+    channelId: string,
+    stablePrefix?: string
   ]
 ): Promise<LlmResult> {
+  const [input, instructions, userId, feature, channelId, stablePrefix = ''] = rest;
   const attempts = [
     { client: openai, config },
     ...fallbacks.map(({ client, model }) => ({
@@ -153,8 +180,22 @@ export async function requestLlm(
     try {
       const result =
         attempt.client instanceof Anthropic ?
-          await requestClaude(attempt.client, attempt.config.model, rest[0], rest[1])
-        : await requestOnce(attempt.client, attempt.config, ...rest);
+          await requestClaude(
+            attempt.client,
+            attempt.config.model,
+            input,
+            instructions,
+            stablePrefix
+          )
+        : await requestOnce(
+            attempt.client,
+            attempt.config,
+            input,
+            instructions,
+            userId,
+            feature,
+            channelId
+          );
       if (last || result.text.trim() !== '') return result;
       console.log(`${attempt.config.model} answered nothing, trying the next one`);
     } catch (error) {

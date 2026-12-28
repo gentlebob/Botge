@@ -46,11 +46,17 @@ export type ChatPrompt = {
   readonly history: string;
   readonly participants: string;
   readonly shared?: string;
+  // No later request repeats this history, so caching it would only cost extra.
+  readonly oneOff?: boolean;
 };
 
 // Fill in a prompt's "{key}" placeholder.
 function fill(prompt: string, key: string, value: string): string {
   return prompt.replaceAll(`{${key}}`, () => value);
+}
+
+function historyText({ history }: ChatPrompt): string {
+  return `[Recent chat]\n${history}`;
 }
 
 // The shared links go after the participants, so the history prefix stays cache-stable.
@@ -59,7 +65,7 @@ function buildContent(prompt: ChatPrompt, taskPrompt: string): string {
     prompt.shared === undefined || prompt.shared === '' ?
       ''
     : `${chatConfig().systemPrompts.sharedLinks}\n${prompt.shared}\n\n`;
-  return `[Recent chat]\n${prompt.history}\n\n[Participants]\n${prompt.participants}\n\n${shared}${taskPrompt}`;
+  return `${historyText(prompt)}\n\n[Participants]\n${prompt.participants}\n\n${shared}${taskPrompt}`;
 }
 
 /**
@@ -93,7 +99,8 @@ async function sendChatPrompt(
     '',
     context.userId,
     'chat',
-    context.channelId
+    context.channelId,
+    prompt.oneOff === true ? undefined : historyText(prompt)
   );
   const reply = result.text.trim();
   if (result.inputTokens !== undefined) updateCalibration(content, result.inputTokens);
@@ -152,7 +159,11 @@ export async function judgeLink(
   criteria: string
 ): Promise<LinkJudgement | undefined> {
   const taskPrompt = `[Instructions]\n${fill(chatConfig().systemPrompts.judgeLink, 'criteria', criteria)}`;
-  const raw = await sendChatPrompt(context, { history: post, participants: '' }, taskPrompt);
+  const raw = await sendChatPrompt(
+    context,
+    { history: post, participants: '', oneOff: true },
+    taskPrompt
+  );
 
   const judgement = parseJudgement(raw);
   if (judgement === undefined) console.warn('⚠️  Failed to parse link judgement JSON:', raw);
@@ -170,7 +181,12 @@ export async function roastTagger(context: ChatRequestContext, history: string):
   const taskPrompt = `[Instructions]\n${systemPrompts.format}\n\n${systemPrompts.roastTagger}\n\n${systemPrompts.replyOutput}`;
 
   return finalMessage(
-    await sendChatPrompt(context, { history, participants: '' }, taskPrompt, replyOptions)
+    await sendChatPrompt(
+      context,
+      { history, participants: '', oneOff: true },
+      taskPrompt,
+      replyOptions
+    )
   );
 }
 

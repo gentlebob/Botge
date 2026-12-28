@@ -28,7 +28,7 @@ vi.mock('src/api/config/llm-config.ts', () => ({
   }
 }));
 
-const { createLlmResponse } = await import('src/api/llm.ts');
+const { createLlmResponse, requestLlm } = await import('src/api/llm.ts');
 
 const main = vi.fn();
 const ask = async (): Promise<string> =>
@@ -100,6 +100,71 @@ test('sends the same question and picture to Claude', async () => {
       ]
     })
   );
+});
+
+type SentBlock = { readonly text: string; readonly cache_control?: unknown };
+
+const line = (n: number): string => `#${n} @user: ${'hello '.repeat(20)}`;
+const history = (count: number): string =>
+  Array.from({ length: count }, (_, i) => line(i)).join('\n');
+
+const askClaude = async (
+  stablePrefix: string | undefined,
+  text: string
+): Promise<{ readonly blocks: readonly SentBlock[]; readonly inputTokens: number | undefined }> => {
+  main.mockRejectedValue(new Error('down'));
+  backup.mockRejectedValue(new Error('down'));
+  claude.mockResolvedValue({
+    stop_reason: 'end_turn',
+    content: [{ type: 'text', text: 'ok' }],
+    usage: {
+      input_tokens: 5,
+      cache_creation_input_tokens: 10,
+      cache_read_input_tokens: 100,
+      output_tokens: 2
+    }
+  });
+  const { inputTokens } = await requestLlm(
+    { responses: { create: main } } as never,
+    { model: 'main', options: {}, sessionHeader: null } as never,
+    [{ role: 'user', content: text }],
+    '',
+    'u1',
+    'chat',
+    'c1',
+    stablePrefix
+  );
+  const [{ messages }] = claude.mock.lastCall as [
+    { readonly messages: readonly [{ readonly content: readonly SentBlock[] }] }
+  ];
+  return { blocks: messages[0].content, inputTokens };
+};
+
+test('caches a growing history on Claude so the next request can reuse it', async () => {
+  const marked = (blocks: readonly SentBlock[]): number =>
+    blocks.findIndex((block) => block.cache_control !== undefined);
+  const first = `${history(100)}\n\ntask one`;
+  const second = `${history(180)}\n\ntask two`;
+
+  const { blocks: before, inputTokens } = await askClaude(history(100), first);
+  const { blocks: after } = await askClaude(history(180), second);
+
+  expect(before.map(({ text }) => text).join('')).toBe(first);
+  expect(after.map(({ text }) => text).join('')).toBe(second);
+  expect(before.filter((block) => block.cache_control !== undefined)).toHaveLength(1);
+  expect(marked(before)).toBe(before.length - 2);
+  expect(marked(after)).toBeGreaterThan(marked(before));
+  const cached = before.slice(0, marked(before) + 1).map(({ text }) => text);
+  expect(after.slice(0, cached.length).map(({ text }) => text)).toEqual(cached);
+  expect(inputTokens).toBe(115);
+});
+
+test.each([
+  ['a short history', history(3)],
+  ['no stable start', undefined]
+])('sends Claude one uncached block for %s', async (_name, stablePrefix) => {
+  const text = `${stablePrefix ?? history(100)}\n\ntask`;
+  expect((await askClaude(stablePrefix, text)).blocks).toEqual([{ type: 'text', text }]);
 });
 
 test('fails when every provider fails', async () => {
