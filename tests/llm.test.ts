@@ -187,9 +187,9 @@ const searchable = async (): ReturnType<typeof requestLlm> =>
     undefined,
     true
   );
-const HAND_OVER = {
+const ASKS_SEARCH = {
   output_text: '',
-  output: [{ type: 'function_call', name: 'web_search', arguments: '{}' }],
+  output: [{ type: 'function_call', name: 'web_search', arguments: '{"query":"final score"}' }],
   usage: { input_tokens: 7, input_tokens_details: { cached_tokens: 3 }, output_tokens: 1 }
 };
 const searched = (count: number): object => ({
@@ -223,24 +223,34 @@ test('answers itself when the model needs no search', async () => {
   expect(claude).not.toHaveBeenCalled();
 });
 
-test('answers without searching when the search fails', async () => {
-  main.mockResolvedValueOnce(HAND_OVER).mockResolvedValueOnce({ output_text: 'my guess' });
+const sentMessages = (): unknown => (main.mock.lastCall?.[0] as { readonly input: unknown }).input;
+
+test('answers without the search when it fails', async () => {
+  main.mockResolvedValueOnce(ASKS_SEARCH).mockResolvedValueOnce({ output_text: 'my guess' });
   claude.mockRejectedValue(new Error('web search is not enabled'));
-  expect((await searchable()).text).toBe('my guess');
+  expect(await searchable()).toMatchObject({ text: 'my guess', source: undefined });
   expect(main.mock.lastCall?.[0]).not.toHaveProperty('tools');
 });
 
-test('lets Claude search and write the answer, then stops at the daily cap', async () => {
-  main.mockResolvedValue(HAND_OVER);
+test('lets Claude search and the asking model answer, then stops at the daily cap', async () => {
+  main.mockResolvedValueOnce(ASKS_SEARCH).mockResolvedValueOnce({ output_text: 'Red, obviously.' });
   claude.mockResolvedValue(searched(1));
   expect(await searchable()).toMatchObject({
-    text: 'Red won.',
+    text: 'Red, obviously.',
     source: 'https://www.news.test/a',
     inputTokens: 7,
     cachedInputTokens: 3
   });
-  expect(main).toHaveBeenCalledOnce();
-  expect(claude.mock.lastCall?.[0]).toMatchObject({ tools: [{ name: 'web_search', max_uses: 1 }] });
+  const [request] = claude.mock.lastCall as [Readonly<Record<string, unknown>>];
+  expect(request).toMatchObject({ max_tokens: 400, tools: [{ name: 'web_search', max_uses: 1 }] });
+  // Claude gets the query, not the chat.
+  expect(JSON.stringify(request['messages'])).toContain('final score');
+  expect(JSON.stringify(request['messages'])).not.toContain('who won?');
+  expect(sentMessages()).toEqual([
+    { role: 'user', content: 'who won?' },
+    { role: 'user', content: expect.stringContaining('Red won.') as string }
+  ]);
+  expect(main.mock.lastCall?.[0]).not.toHaveProperty('tools');
 
   // Claude searches by itself when it is the one answering.
   main.mockRejectedValue(new Error('down'));
@@ -251,4 +261,17 @@ test('lets Claude search and write the answer, then stops at the daily cap', asy
   main.mockReset().mockResolvedValue({ output_text: 'from main' });
   expect((await searchable()).text).toBe('from main');
   expect(main.mock.lastCall?.[0]).not.toHaveProperty('tools');
+});
+
+test('a fallback uses what was already found', async () => {
+  vi.useFakeTimers({ now: Date.now() + 86_400_000, toFake: ['Date'] });
+  main.mockResolvedValueOnce(ASKS_SEARCH).mockRejectedValueOnce(new Error('down'));
+  claude.mockResolvedValue(searched(1));
+  expect(await searchable()).toMatchObject({
+    text: 'from backup',
+    source: 'https://www.news.test/a'
+  });
+  expect(claude).toHaveBeenCalledOnce();
+  expect(JSON.stringify(backup.mock.lastCall?.[0])).toContain('Red won.');
+  vi.useRealTimers();
 });

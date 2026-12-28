@@ -288,7 +288,7 @@
           "additionalProperties": false,
           "required": ["enabled"],
 
-          "description": "Web search for /answer and for chat messages that tag or reply to the bot. The model decides when a message needs it; the first Claude in fallbacks then searches once and writes the answer. Needs such a fallback with a key, and web search allowed in the Claude Console. Each search costs $0.01 plus tokens.",
+          "description": "Web search for /answer and for chat messages that tag or reply to the bot. The model decides when a message needs it; the first Claude in fallbacks then searches once, and the model writes the answer with what it found. Needs such a fallback with a key, and web search allowed in the Claude Console. Each search costs $0.01 plus tokens.",
 
           "properties": {
             "enabled": { "type": "boolean", "default": false },

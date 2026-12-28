@@ -51,8 +51,8 @@ Botge sends data to third parties only when the corresponding feature or integra
 - `/translate` sends the supplied text to DeepL.
 - The optional AI chat feature sends the chat text described above to the OpenAI-compatible provider
   configured in `llm.chat`.
-- When `llm.webSearch` is enabled, an `/answer` prompt or a chat message that addresses the bot can
-  also go to Anthropic, with the chat text around it, to search the web and write the answer.
+- When `llm.webSearch` is enabled, a search query the model wrote from an `/answer` prompt or a chat
+  message that addresses the bot goes to Anthropic, which searches the web.
 - Twitch, Reddit, 7TV, BetterTTV, FrankerFaceZ, Steam, Tenor, Discord, and other configured
   providers receive the identifiers, URLs, or requests needed for their respective features. Their
   own privacy policies and retention practices apply.
