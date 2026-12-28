@@ -5,6 +5,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { weightedPicker } from '../../utils/public/weighted-picker.ts';
 import type {
   Feature,
+  FeatureJson,
   LlmConfig,
   LlmCommandConfig,
   LlmEndpointConfig,
@@ -15,7 +16,8 @@ import type {
   LlmChatLinkReadingSettings,
   LlmChatReactionsSettings,
   LlmChatTagLeaderboardSettings,
-  LlmChatTaskPrompt
+  LlmChatTaskPrompt,
+  LlmWebSearchSettings
 } from '../../types.ts';
 
 const DEFAULT_ENDPOINT_CONFIG: LlmEndpointConfig = {
@@ -94,6 +96,9 @@ const DEFAULT_REACTIONS: LlmChatReactionsSettings = {
   ]
 };
 
+// 100 searches are $1 a day at Claude's price.
+const DEFAULT_WEB_SEARCH: LlmWebSearchSettings = { maxPerDay: 100 };
+
 // The prompts around scoreReplyOpportunity and generateReply, which have no default.
 const DEFAULT_SYSTEM_PROMPTS: Readonly<Record<LlmChatTaskPrompt, readonly string[]>> = {
   format: [
@@ -128,6 +133,7 @@ const DEFAULT_SYSTEM_PROMPTS: Readonly<Record<LlmChatTaskPrompt, readonly string
 type BotgeConfigJson = {
   readonly llm?: {
     readonly fallbacks?: LlmConfig['fallbacks'];
+    readonly webSearch?: FeatureJson<LlmWebSearchSettings>;
     readonly chatgpt?: Partial<LlmCommandConfig>;
     readonly explain?: Partial<LlmExplainConfig>;
     readonly chat?: LlmChatConfigJson;
@@ -212,6 +218,7 @@ function loadLlmConfig(): LlmConfig {
 
   return {
     fallbacks: llm?.fallbacks ?? [],
+    webSearch: feature(DEFAULT_WEB_SEARCH, llm?.webSearch),
     chatgpt: mergeEndpointConfig(DEFAULT_COMMAND_CONFIG, llm?.chatgpt),
     explain: mergeEndpointConfig(DEFAULT_EXPLAIN_CONFIG, llm?.explain),
     chat: loadChatConfig(llm?.chat)

@@ -20,6 +20,7 @@ vi.mock('@anthropic-ai/sdk', () => ({
 }));
 vi.mock('src/api/config/llm-config.ts', () => ({
   llmConfig: {
+    webSearch: { enabled: true, maxPerDay: 3 },
     fallbacks: [
       { apiKeyEnv: 'UNSET_KEY', baseUrl: 'https://unset.test', model: 'unset' },
       { apiKeyEnv: 'BACKUP_KEY', baseUrl: 'https://backup.test', model: 'backup' },
@@ -172,4 +173,82 @@ test('fails when every provider fails', async () => {
   backup.mockRejectedValue(new Error('down'));
   claude.mockRejectedValue(new Error('also down'));
   await expect(ask()).rejects.toThrow('also down');
+});
+
+const searchable = async (): ReturnType<typeof requestLlm> =>
+  requestLlm(
+    { responses: { create: main } } as never,
+    { model: 'main', options: {}, sessionHeader: null } as never,
+    [{ role: 'user', content: 'who won?' }],
+    '',
+    'u1',
+    'chat',
+    'c1',
+    undefined,
+    true
+  );
+const HAND_OVER = {
+  output_text: '',
+  output: [{ type: 'function_call', name: 'web_search', arguments: '{}' }],
+  usage: { input_tokens: 7, input_tokens_details: { cached_tokens: 3 }, output_tokens: 1 }
+};
+const searched = (count: number): object => ({
+  stop_reason: 'end_turn',
+  content: [
+    { type: 'text', text: 'Let me look. ' },
+    { type: 'server_tool_use', name: 'web_search' },
+    { type: 'web_search_tool_result', content: [] },
+    { type: 'text', text: 'Red ', citations: null },
+    {
+      type: 'text',
+      text: 'won.',
+      citations: [{ type: 'web_search_result_location', url: 'https://www.news.test/a' }]
+    }
+  ],
+  usage: { input_tokens: 900, output_tokens: 2, server_tool_use: { web_search_requests: count } }
+});
+
+test('does not search unless the caller allows it', async () => {
+  main.mockResolvedValue({ output_text: 'from main' });
+  await ask();
+  expect(main.mock.lastCall?.[0]).not.toHaveProperty('tools');
+  await askClaude(undefined, 'hi');
+  expect(claude.mock.lastCall?.[0]).not.toHaveProperty('tools');
+});
+
+test('answers itself when the model needs no search', async () => {
+  main.mockResolvedValue({ output_text: 'from main', output: [{ type: 'message' }] });
+  expect((await searchable()).text).toBe('from main');
+  expect(main.mock.lastCall?.[0]).toHaveProperty('tools');
+  expect(claude).not.toHaveBeenCalled();
+});
+
+test('answers without searching when the search fails', async () => {
+  main.mockResolvedValueOnce(HAND_OVER).mockResolvedValueOnce({ output_text: 'my guess' });
+  claude.mockRejectedValue(new Error('web search is not enabled'));
+  expect((await searchable()).text).toBe('my guess');
+  expect(main.mock.lastCall?.[0]).not.toHaveProperty('tools');
+});
+
+test('lets Claude search and write the answer, then stops at the daily cap', async () => {
+  main.mockResolvedValue(HAND_OVER);
+  claude.mockResolvedValue(searched(1));
+  expect(await searchable()).toMatchObject({
+    text: 'Red won.',
+    source: 'https://www.news.test/a',
+    inputTokens: 7,
+    cachedInputTokens: 3
+  });
+  expect(main).toHaveBeenCalledOnce();
+  expect(claude.mock.lastCall?.[0]).toMatchObject({ tools: [{ name: 'web_search', max_uses: 1 }] });
+
+  // Claude searches by itself when it is the one answering.
+  main.mockRejectedValue(new Error('down'));
+  backup.mockRejectedValue(new Error('down'));
+  claude.mockResolvedValue(searched(2));
+  expect((await searchable()).text).toBe('Red won.');
+
+  main.mockReset().mockResolvedValue({ output_text: 'from main' });
+  expect((await searchable()).text).toBe('from main');
+  expect(main.mock.lastCall?.[0]).not.toHaveProperty('tools');
 });

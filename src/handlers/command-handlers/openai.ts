@@ -77,7 +77,8 @@ export function chatgptHandler(openai: ReadonlyOpenAI | undefined) {
         instructions,
         interaction.user.id,
         'chatgpt',
-        interaction.channelId
+        interaction.channelId,
+        true
       );
       const reply = renderAnswer(messageContent, [
         ...(interaction.guild?.emojis.cache.values() ?? [])

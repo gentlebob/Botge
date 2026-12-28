@@ -283,6 +283,24 @@
           }
         },
 
+        "webSearch": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["enabled"],
+
+          "description": "Web search for /answer and for chat messages that tag or reply to the bot. The model decides when a message needs it; the first Claude in fallbacks then searches once and writes the answer. Needs such a fallback with a key, and web search allowed in the Claude Console. Each search costs $0.01 plus tokens.",
+
+          "properties": {
+            "enabled": { "type": "boolean", "default": false },
+            "maxPerDay": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 100,
+              "description": "Searches per UTC day, for the whole bot. After that it answers without searching. The count starts again when the bot restarts."
+            }
+          }
+        },
+
         "chatgpt": {
           "$ref": "#/properties/llm/$defs/command",
           "unevaluatedProperties": false,

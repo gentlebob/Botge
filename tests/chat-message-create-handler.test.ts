@@ -280,6 +280,14 @@ describe('reactions', () => {
     expect(history).not.toContain('too late');
   });
 
+  test('lets only a reply to a mention search the web', async () => {
+    await run({ text: '@bot who won', mention: true });
+    expect(generateReplyMock.mock.lastCall?.[3]).toBe(true);
+    scored(true, null);
+    await run({ text: 'who won' });
+    expect(generateReplyMock.mock.calls.map((call) => call[3] as unknown)).toEqual([true, false]);
+  });
+
   test('offers only the configured custom emoji the guild has, and reacts with the id', async () => {
     scored(true, ':peepocute:', 1);
     const { react } = await run({

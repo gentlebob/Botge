@@ -151,7 +151,12 @@ export async function chatMessageCreateHandler(
         directMention ? all.filter(({ seq }) => seq <= entry.seq) : all
       );
       ({ sharedIds } = replyPrompt);
-      const text = await generateReply(context, replyPrompt, directMention ? allowed : []);
+      const text = await generateReply(
+        context,
+        replyPrompt,
+        directMention ? allowed : [],
+        directMention
+      );
       return trimReply(text, behavior.maxReplyChars ?? 1900);
     });
 

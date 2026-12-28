@@ -6,6 +6,8 @@ import Anthropic from '@anthropic-ai/sdk';
 import OpenAI from 'openai';
 
 import { llmConfig } from './config/llm-config.ts';
+import { canSearch, countSearches, searchNote, WHEN_TO_SEARCH } from './web-search.ts';
+import { withSource } from '../modules/chat/source-line.ts';
 import { logError } from '../utils/public/log-error.ts';
 import type { ReadonlyOpenAI, OpenAIResponseInput, LlmEndpointConfig } from '../types.ts';
 
@@ -41,7 +43,22 @@ export type LlmResult = {
   readonly inputTokens: number | undefined;
   readonly cachedInputTokens: number | undefined;
   readonly outputTokens: number | undefined;
+  // The page a web search answer cites.
+  readonly source?: string | undefined;
 };
+
+// Only Claude can search. The other models get this tool to hand the question over to it.
+const HAND_OVER_TOOL: OpenAI.Responses.FunctionTool = {
+  type: 'function',
+  name: 'web_search',
+  description: `Search the web for this message. ${WHEN_TO_SEARCH}`,
+  parameters: { type: 'object', properties: {}, required: [], additionalProperties: false },
+  strict: true
+};
+
+const searcher = fallbacks.find(({ client }) => client instanceof Anthropic);
+if (llmConfig.webSearch.enabled && searcher === undefined)
+  console.warn('⚠️  Web search is enabled but llm.fallbacks has no Claude with a key; it is off.');
 
 async function requestOnce(
   openai: ReadonlyOpenAI,
@@ -50,8 +67,9 @@ async function requestOnce(
   instructions: string,
   userId: string,
   feature: LlmFeature,
-  channelId: string
-): Promise<LlmResult> {
+  channelId: string,
+  offerSearch: boolean
+): Promise<LlmResult & { readonly wantsSearch: boolean }> {
   const { sessionHeader } = config;
 
   const response = await openai.responses.create(
@@ -60,7 +78,8 @@ async function requestOnce(
       model: config.model,
       input: input,
       instructions: instructions !== '' ? instructions : null,
-      ...(config.sendSafetyIdentifier ? { safety_identifier: userId } : {})
+      ...(config.sendSafetyIdentifier ? { safety_identifier: userId } : {}),
+      ...(offerSearch ? { tools: [...(config.options.tools ?? []), HAND_OVER_TOOL] } : {})
     },
     sessionHeader !== null ?
       { headers: { [sessionHeader]: sessionId(feature, channelId) } }
@@ -69,6 +88,11 @@ async function requestOnce(
 
   return {
     text: response.output_text,
+    wantsSearch:
+      offerSearch
+      && response.output.some(
+        (item) => item.type === 'function_call' && item.name === HAND_OVER_TOOL.name
+      ),
     inputTokens: response.usage?.input_tokens,
     cachedInputTokens: response.usage?.input_tokens_details.cached_tokens,
     outputTokens: response.usage?.output_tokens
@@ -97,7 +121,8 @@ async function requestClaude(
   model: string,
   input: OpenAIResponseInput,
   instructions: string,
-  stablePrefix: string
+  stablePrefix: string,
+  search: boolean
 ): Promise<LlmResult> {
   const content = input
     .flatMap<OpenAI.Responses.ResponseInputContent | string>(
@@ -130,17 +155,31 @@ async function requestClaude(
     max_tokens: 8192,
     output_config: { effort: 'low' },
     ...(instructions !== '' ? { system: instructions } : {}),
-    messages: [{ role: 'user', content }]
+    // This version of the tool searches directly; the later ones run code first, which is slower.
+    ...(search ?
+      { tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 1 }] }
+    : {}),
+    messages: [
+      {
+        role: 'user',
+        content: search ? [...content, { type: 'text', text: searchNote() }] : content
+      }
+    ]
   });
 
   const { usage } = response;
   const cached = usage.cache_read_input_tokens ?? 0;
+  countSearches(usage.server_tool_use?.web_search_requests ?? 0);
+  // Text before the results is only "let me look that up".
+  const answer = response.content
+    .slice(response.content.findLastIndex(({ type }) => type === 'web_search_tool_result') + 1)
+    .filter((block) => block.type === 'text');
 
   return {
-    text:
-      response.stop_reason === 'refusal' ?
-        ''
-      : response.content.map((block) => (block.type === 'text' ? block.text : '')).join(''),
+    text: response.stop_reason === 'refusal' ? '' : answer.map(({ text }) => text).join(''),
+    source: answer
+      .flatMap(({ citations }) => citations ?? [])
+      .find((citation) => citation.type === 'web_search_result_location')?.url,
     // Claude counts cached tokens apart from input_tokens; the others include them.
     inputTokens: usage.input_tokens + (usage.cache_creation_input_tokens ?? 0) + cached,
     cachedInputTokens: cached,
@@ -153,7 +192,8 @@ async function requestClaude(
  * fails, and returns the reply text with the reported token usage.
  *
  * @param rest - `stablePrefix` is the start of the prompt that later requests repeat and only add
- *   to. Claude caches it; the others find it by themselves.
+ *   to. Claude caches it; the others find it by themselves. `search` lets the model have the web
+ *   searched once: Claude then writes the whole answer, so no third request has to.
  */
 export async function requestLlm(
   openai: ReadonlyOpenAI,
@@ -164,10 +204,11 @@ export async function requestLlm(
     userId: string,
     feature: LlmFeature,
     channelId: string,
-    stablePrefix?: string
+    stablePrefix?: string,
+    search?: boolean
   ]
 ): Promise<LlmResult> {
-  const [input, instructions, userId, feature, channelId, stablePrefix = ''] = rest;
+  const [input, instructions, userId, feature, channelId, stablePrefix = '', search = false] = rest;
   const attempts = [
     { client: openai, config },
     ...fallbacks.map(({ client, model }) => ({
@@ -175,27 +216,34 @@ export async function requestLlm(
       config: { ...config, model, sendSafetyIdentifier: false }
     }))
   ];
+  let offerSearch = search && searcher !== undefined && canSearch();
+  const askClaude = async (client: Readonly<Anthropic>, model: string): Promise<LlmResult> =>
+    requestClaude(client, model, input, instructions, stablePrefix, offerSearch);
+  const ask = async ({
+    client,
+    config: used
+  }: (typeof attempts)[number]): Promise<LlmResult & { readonly wantsSearch?: boolean }> =>
+    client instanceof Anthropic ?
+      askClaude(client, used.model)
+    : requestOnce(client, used, input, instructions, userId, feature, channelId, offerSearch);
+
   for (const [i, attempt] of attempts.entries()) {
     const last = i === attempts.length - 1;
     try {
-      const result =
-        attempt.client instanceof Anthropic ?
-          await requestClaude(
-            attempt.client,
-            attempt.config.model,
-            input,
-            instructions,
-            stablePrefix
-          )
-        : await requestOnce(
-            attempt.client,
-            attempt.config,
-            input,
-            instructions,
-            userId,
-            feature,
-            channelId
-          );
+      let result = await ask(attempt);
+      if (result.wantsSearch === true && searcher?.client instanceof Anthropic) {
+        // The size of the prompt without the search results, which the caller calibrates on.
+        const { inputTokens, cachedInputTokens } = result;
+        try {
+          const found = await askClaude(searcher.client, searcher.model);
+          if (found.text.trim() !== '') return { ...found, inputTokens, cachedInputTokens };
+          console.log('Web search answered nothing, answering without it');
+        } catch (error) {
+          logError(error, 'Web search failed, answering without it');
+        }
+        offerSearch = false;
+        result = await ask(attempt);
+      }
       if (last || result.text.trim() !== '') return result;
       console.log(`${attempt.config.model} answered nothing, trying the next one`);
     } catch (error) {
@@ -207,7 +255,8 @@ export async function requestLlm(
 }
 
 /**
- * Sends a request to the configured OpenAI-compatible Responses API and returns the reply text.
+ * Sends a request to the configured OpenAI-compatible Responses API and returns the reply text,
+ * with a link to its source when the web was searched.
  */
 export async function createLlmResponse(
   openai: ReadonlyOpenAI,
@@ -216,7 +265,19 @@ export async function createLlmResponse(
   instructions: string,
   userId: string,
   feature: LlmFeature,
-  channelId: string
+  channelId: string,
+  search = false
 ): Promise<string> {
-  return (await requestLlm(openai, config, input, instructions, userId, feature, channelId)).text;
+  const { text, source } = await requestLlm(
+    openai,
+    config,
+    input,
+    instructions,
+    userId,
+    feature,
+    channelId,
+    undefined,
+    search
+  );
+  return withSource(text, source);
 }
