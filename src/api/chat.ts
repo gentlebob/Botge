@@ -3,7 +3,6 @@
 import { llmConfig } from './config/llm-config.ts';
 import { requestLlm } from './llm.ts';
 import { parseJudgement, type LinkJudgement } from '../modules/chat/link-memory.ts';
-import { withSource } from '../modules/chat/source-line.ts';
 import { updateCalibration } from '../modules/chat/tokens.ts';
 import type { LlmChatEnabledConfig, LlmRequestOptions, ReadonlyOpenAI } from '../types.ts';
 
@@ -91,7 +90,7 @@ async function sendChatPrompt(
   taskPrompt: string,
   extraOptions: LlmRequestOptions = {},
   search = false
-): Promise<{ readonly text: string; readonly source: string | undefined }> {
+): Promise<{ readonly text: string }> {
   const config = chatConfig();
   const content = buildContent(prompt, taskPrompt);
 
@@ -112,7 +111,7 @@ async function sendChatPrompt(
   console.log(
     `prompt (${result.inputTokens ?? '?'} tokens, ${result.cachedInputTokens ?? '?'} cached, ${result.outputTokens ?? '?'} out): ${content}\nResponse: ${reply}`
   );
-  return { text: reply, source: result.source };
+  return { text: reply };
 }
 
 /**
@@ -212,6 +211,6 @@ export async function generateReply(
     : '';
   const taskPrompt = `[Instructions]\n${systemPrompts.format}\n\n${systemPrompts.generateReply()}\n\n${systemPrompts.replyTask}${reactNote}\n\n${systemPrompts.replyOutput}`;
 
-  const { text, source } = await sendChatPrompt(context, prompt, taskPrompt, replyOptions, search);
-  return withSource(finalMessage(text), source);
+  const { text } = await sendChatPrompt(context, prompt, taskPrompt, replyOptions, search);
+  return finalMessage(text);
 }

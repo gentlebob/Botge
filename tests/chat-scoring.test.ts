@@ -85,14 +85,9 @@ describe('scoreReplyOpportunity', () => {
 });
 
 describe('generateReply', () => {
-  test('links the page a searched reply came from', async () => {
-    requestLlmMock.mockResolvedValue({
-      text: '<reply>Red won.</reply>',
-      source: 'https://www.news.test/a'
-    });
-    expect(await generateReply(context, prompt, [], true)).toBe(
-      'Red won.\n-# [news.test](<https://www.news.test/a>)'
-    );
+  test('passes on that it may search', async () => {
+    requestLlmMock.mockResolvedValue({ text: '<reply>Red won.</reply>' });
+    expect(await generateReply(context, prompt, [], true)).toBe('Red won.');
     expect(requestLlmMock.mock.lastCall?.at(-1)).toBe(true);
   });
 
