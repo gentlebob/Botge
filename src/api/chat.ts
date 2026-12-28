@@ -3,6 +3,7 @@
 import { llmConfig } from './config/llm-config.ts';
 import { requestLlm } from './llm.ts';
 import { parseJudgement, type LinkJudgement } from '../modules/chat/link-memory.ts';
+import { withSource } from '../modules/chat/source-line.ts';
 import { updateCalibration } from '../modules/chat/tokens.ts';
 import type { LlmChatEnabledConfig, LlmRequestOptions, ReadonlyOpenAI } from '../types.ts';
 
@@ -46,11 +47,17 @@ export type ChatPrompt = {
   readonly history: string;
   readonly participants: string;
   readonly shared?: string;
+  // No later request repeats this history, so caching it would only cost extra.
+  readonly oneOff?: boolean;
 };
 
 // Fill in a prompt's "{key}" placeholder.
 function fill(prompt: string, key: string, value: string): string {
   return prompt.replaceAll(`{${key}}`, () => value);
+}
+
+function historyText({ history }: ChatPrompt): string {
+  return `[Recent chat]\n${history}`;
 }
 
 // The shared links go after the participants, so the history prefix stays cache-stable.
@@ -59,7 +66,7 @@ function buildContent(prompt: ChatPrompt, taskPrompt: string): string {
     prompt.shared === undefined || prompt.shared === '' ?
       ''
     : `${chatConfig().systemPrompts.sharedLinks}\n${prompt.shared}\n\n`;
-  return `[Recent chat]\n${prompt.history}\n\n[Participants]\n${prompt.participants}\n\n${shared}${taskPrompt}`;
+  return `${historyText(prompt)}\n\n[Participants]\n${prompt.participants}\n\n${shared}${taskPrompt}`;
 }
 
 /**
@@ -76,13 +83,15 @@ function buildContent(prompt: ChatPrompt, taskPrompt: string): string {
  * @param prompt - Chat history (the stable, cacheable part) and participants
  * @param taskPrompt - Task-specific instructions, appended last
  * @param extraOptions - Request options merged over the configured ones
+ * @param search - Let the model search the web first
  */
 async function sendChatPrompt(
   context: ChatRequestContext,
   prompt: ChatPrompt,
   taskPrompt: string,
-  extraOptions: LlmRequestOptions = {}
-): Promise<string> {
+  extraOptions: LlmRequestOptions = {},
+  search = false
+): Promise<{ readonly text: string; readonly source: string | undefined }> {
   const config = chatConfig();
   const content = buildContent(prompt, taskPrompt);
 
@@ -93,7 +102,9 @@ async function sendChatPrompt(
     '',
     context.userId,
     'chat',
-    context.channelId
+    context.channelId,
+    prompt.oneOff === true ? undefined : historyText(prompt),
+    search
   );
   const reply = result.text.trim();
   if (result.inputTokens !== undefined) updateCalibration(content, result.inputTokens);
@@ -101,7 +112,7 @@ async function sendChatPrompt(
   console.log(
     `prompt (${result.inputTokens ?? '?'} tokens, ${result.cachedInputTokens ?? '?'} cached, ${result.outputTokens ?? '?'} out): ${content}\nResponse: ${reply}`
   );
-  return reply;
+  return { text: reply, source: result.source };
 }
 
 /**
@@ -122,7 +133,7 @@ export async function scoreReplyOpportunity(
       ` ${fill(systemPrompts.scoreReaction, 'reactions', allowedReactions.join(', '))}\n${reactions.prompt.join('\n')}`
     : '';
   const taskPrompt = `[Instructions]\n${systemPrompts.format}\n\n${systemPrompts.scoreReplyOpportunity}\n\n${systemPrompts.scoreTask}${reactNote}`;
-  const raw = await sendChatPrompt(context, prompt, taskPrompt);
+  const { text: raw } = await sendChatPrompt(context, prompt, taskPrompt);
 
   try {
     const clean = raw.replace(/```json|```/g, '').trim();
@@ -152,7 +163,11 @@ export async function judgeLink(
   criteria: string
 ): Promise<LinkJudgement | undefined> {
   const taskPrompt = `[Instructions]\n${fill(chatConfig().systemPrompts.judgeLink, 'criteria', criteria)}`;
-  const raw = await sendChatPrompt(context, { history: post, participants: '' }, taskPrompt);
+  const { text: raw } = await sendChatPrompt(
+    context,
+    { history: post, participants: '', oneOff: true },
+    taskPrompt
+  );
 
   const judgement = parseJudgement(raw);
   if (judgement === undefined) console.warn('⚠️  Failed to parse link judgement JSON:', raw);
@@ -169,19 +184,26 @@ export async function roastTagger(context: ChatRequestContext, history: string):
   const { systemPrompts, replyOptions } = chatConfig();
   const taskPrompt = `[Instructions]\n${systemPrompts.format}\n\n${systemPrompts.roastTagger}\n\n${systemPrompts.replyOutput}`;
 
-  return finalMessage(
-    await sendChatPrompt(context, { history, participants: '' }, taskPrompt, replyOptions)
+  const { text } = await sendChatPrompt(
+    context,
+    { history, participants: '', oneOff: true },
+    taskPrompt,
+    replyOptions
   );
+  return finalMessage(text);
 }
 
 /**
  * Generate a reply to the last message of the history, with one of the configured prompts picked
  * at random by weight on every call.
+ *
+ * @param search - Let the model search the web first, when llm.webSearch is on.
  */
 export async function generateReply(
   context: ChatRequestContext,
   prompt: ChatPrompt,
-  allowedReactions: readonly string[] = []
+  allowedReactions: readonly string[] = [],
+  search = false
 ): Promise<string> {
   const { systemPrompts, replyOptions, reactions } = chatConfig();
   const reactNote =
@@ -190,5 +212,6 @@ export async function generateReply(
     : '';
   const taskPrompt = `[Instructions]\n${systemPrompts.format}\n\n${systemPrompts.generateReply()}\n\n${systemPrompts.replyTask}${reactNote}\n\n${systemPrompts.replyOutput}`;
 
-  return finalMessage(await sendChatPrompt(context, prompt, taskPrompt, replyOptions));
+  const { text, source } = await sendChatPrompt(context, prompt, taskPrompt, replyOptions, search);
+  return withSource(finalMessage(text), source);
 }

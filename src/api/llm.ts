@@ -6,6 +6,15 @@ import Anthropic from '@anthropic-ai/sdk';
 import OpenAI from 'openai';
 
 import { llmConfig } from './config/llm-config.ts';
+import {
+  canSearch,
+  countSearches,
+  resultNote,
+  searchNote,
+  searchPrompt,
+  WHEN_TO_SEARCH
+} from './web-search.ts';
+import { withSource } from '../modules/chat/source-line.ts';
 import { logError } from '../utils/public/log-error.ts';
 import type { ReadonlyOpenAI, OpenAIResponseInput, LlmEndpointConfig } from '../types.ts';
 
@@ -41,7 +50,33 @@ export type LlmResult = {
   readonly inputTokens: number | undefined;
   readonly cachedInputTokens: number | undefined;
   readonly outputTokens: number | undefined;
+  // The page a web search answer cites.
+  readonly source?: string | undefined;
 };
+
+// Claude does the searching; the other models ask for a search with this tool.
+const SEARCH_TOOL: OpenAI.Responses.FunctionTool = {
+  type: 'function',
+  name: 'web_search',
+  description: `Search the web. ${WHEN_TO_SEARCH}`,
+  parameters: {
+    type: 'object',
+    properties: { query: { type: 'string', description: 'A short search query.' } },
+    required: ['query'],
+    additionalProperties: false
+  },
+  strict: true
+};
+// This version searches directly; the later ones run code first, which is slower.
+const CLAUDE_SEARCH_TOOL: Anthropic.WebSearchTool20250305 = {
+  type: 'web_search_20250305',
+  name: 'web_search',
+  max_uses: 1
+};
+
+const searcher = fallbacks.find(({ client }) => client instanceof Anthropic);
+if (llmConfig.webSearch.enabled && searcher === undefined)
+  console.warn('⚠️  Web search is enabled but llm.fallbacks has no Claude with a key; it is off.');
 
 async function requestOnce(
   openai: ReadonlyOpenAI,
@@ -50,8 +85,9 @@ async function requestOnce(
   instructions: string,
   userId: string,
   feature: LlmFeature,
-  channelId: string
-): Promise<LlmResult> {
+  channelId: string,
+  offerSearch: boolean
+): Promise<LlmResult & { readonly query: string | undefined }> {
   const { sessionHeader } = config;
 
   const response = await openai.responses.create(
@@ -60,26 +96,102 @@ async function requestOnce(
       model: config.model,
       input: input,
       instructions: instructions !== '' ? instructions : null,
-      ...(config.sendSafetyIdentifier ? { safety_identifier: userId } : {})
+      ...(config.sendSafetyIdentifier ? { safety_identifier: userId } : {}),
+      ...(offerSearch ? { tools: [...(config.options.tools ?? []), SEARCH_TOOL] } : {})
     },
     sessionHeader !== null ?
       { headers: { [sessionHeader]: sessionId(feature, channelId) } }
     : undefined
   );
 
+  const call =
+    offerSearch ?
+      response.output.find(
+        (item) => item.type === 'function_call' && item.name === SEARCH_TOOL.name
+      )
+    : undefined;
+
   return {
     text: response.output_text,
+    query:
+      call?.type === 'function_call' ?
+        (JSON.parse(call.arguments) as { readonly query: string }).query
+      : undefined,
     inputTokens: response.usage?.input_tokens,
     cachedInputTokens: response.usage?.input_tokens_details.cached_tokens,
     outputTokens: response.usage?.output_tokens
   };
 }
 
+// Claude only caches up to the end of a block it is told to cache, so a growing history has to be
+// cut at the same places every time. A chunk is about 1000 tokens; under 512, Claude won't cache.
+// Kept for an hour: chat pauses often outlast the default 5 minutes, and a rewrite costs more.
+const CACHE_CHUNK = /[^]{4000,}?\n/g;
+
+function cachedBlocks(text: string, stablePrefix: string): Anthropic.TextBlockParam[] {
+  const chunks = text.startsWith(stablePrefix) ? (stablePrefix.match(CACHE_CHUNK) ?? []) : [];
+  return [
+    ...chunks.map((chunk, i): Anthropic.TextBlockParam => ({
+      type: 'text',
+      text: chunk,
+      ...(i === chunks.length - 1 ? { cache_control: { type: 'ephemeral', ttl: '1h' } } : {})
+    })),
+    { type: 'text', text: text.slice(chunks.join('').length) }
+  ];
+}
+
+function readClaude(
+  response: Readonly<Anthropic.Message>
+): Required<Pick<LlmResult, 'text' | 'source'>> {
+  countSearches(response.usage.server_tool_use?.web_search_requests ?? 0);
+  // Text before the results is only "let me look that up".
+  const answer = response.content
+    .slice(response.content.findLastIndex(({ type }) => type === 'web_search_tool_result') + 1)
+    .filter((block) => block.type === 'text');
+  return {
+    text: response.stop_reason === 'refusal' ? '' : answer.map(({ text }) => text).join(''),
+    source: answer
+      .flatMap(({ citations }) => citations ?? [])
+      .find((citation) => citation.type === 'web_search_result_location')?.url
+  };
+}
+
+// Kept fast: Claude sees only the query, doesn't think and writes a few facts. No retries, since
+// the model can still answer without the search.
+async function searchWeb(
+  query: string
+): Promise<Partial<Pick<LlmResult, 'source'>> & { readonly facts: string }> {
+  const nothing = { facts: 'The search did not work. Answer with what you know.' };
+  if (!(searcher?.client instanceof Anthropic)) return nothing;
+  const start = Date.now();
+  try {
+    const response = await searcher.client.messages.create(
+      {
+        model: searcher.model,
+        max_tokens: 400,
+        thinking: { type: 'disabled' },
+        output_config: { effort: 'low' },
+        tools: [CLAUDE_SEARCH_TOOL],
+        messages: [{ role: 'user', content: searchPrompt(query) }]
+      },
+      { timeout: 15_000, maxRetries: 0 }
+    );
+    const { text, source } = readClaude(response);
+    console.log(`🔎 Web search took ${Date.now() - start} ms: ${query}`);
+    return text.trim() === '' ? nothing : { facts: text, source };
+  } catch (error) {
+    logError(error, 'Web search failed, answering without it');
+    return nothing;
+  }
+}
+
 async function requestClaude(
   claude: Readonly<Anthropic>,
   model: string,
   input: OpenAIResponseInput,
-  instructions: string
+  instructions: string,
+  stablePrefix: string,
+  search: boolean
 ): Promise<LlmResult> {
   const content = input
     .flatMap<OpenAI.Responses.ResponseInputContent | string>(
@@ -89,7 +201,7 @@ async function requestClaude(
       (
         part: Readonly<OpenAI.Responses.ResponseInputContent> | string
       ): Anthropic.ContentBlockParam[] => {
-        if (typeof part === 'string') return [{ type: 'text', text: part }];
+        if (typeof part === 'string') return cachedBlocks(part, stablePrefix);
         if (part.type === 'input_text') return [{ type: 'text', text: part.text }];
         if (part.type === 'input_image' && typeof part.image_url === 'string') {
           const [prefix, data] = part.image_url.split('base64,');
@@ -112,23 +224,34 @@ async function requestClaude(
     max_tokens: 8192,
     output_config: { effort: 'low' },
     ...(instructions !== '' ? { system: instructions } : {}),
-    messages: [{ role: 'user', content }]
+    ...(search ? { tools: [CLAUDE_SEARCH_TOOL] } : {}),
+    messages: [
+      {
+        role: 'user',
+        content: search ? [...content, { type: 'text', text: searchNote() }] : content
+      }
+    ]
   });
 
+  const { usage } = response;
+  const cached = usage.cache_read_input_tokens ?? 0;
+
   return {
-    text:
-      response.stop_reason === 'refusal' ?
-        ''
-      : response.content.map((block) => (block.type === 'text' ? block.text : '')).join(''),
-    inputTokens: response.usage.input_tokens,
-    cachedInputTokens: response.usage.cache_read_input_tokens ?? undefined,
-    outputTokens: response.usage.output_tokens
+    ...readClaude(response),
+    // Claude counts cached tokens apart from input_tokens; the others include them.
+    inputTokens: usage.input_tokens + (usage.cache_creation_input_tokens ?? 0) + cached,
+    cachedInputTokens: cached,
+    outputTokens: usage.output_tokens
   };
 }
 
 /**
  * Sends a request to the configured OpenAI-compatible Responses API, or to the fallbacks if that
  * fails, and returns the reply text with the reported token usage.
+ *
+ * @param rest - `stablePrefix` is the start of the prompt that later requests repeat and only add
+ *   to. Claude caches it; the others find it by themselves. `search` lets the model search the web
+ *   once: Claude looks it up, and the model that asked writes the answer.
  */
 export async function requestLlm(
   openai: ReadonlyOpenAI,
@@ -138,9 +261,12 @@ export async function requestLlm(
     instructions: string,
     userId: string,
     feature: LlmFeature,
-    channelId: string
+    channelId: string,
+    stablePrefix?: string,
+    search?: boolean
   ]
 ): Promise<LlmResult> {
+  const [input, instructions, userId, feature, channelId, stablePrefix = '', search = false] = rest;
   const attempts = [
     { client: openai, config },
     ...fallbacks.map(({ client, model }) => ({
@@ -148,14 +274,33 @@ export async function requestLlm(
       config: { ...config, model, sendSafetyIdentifier: false }
     }))
   ];
+  let messages = input;
+  let offerSearch = search && searcher !== undefined && canSearch();
+  let searched: Partial<LlmResult> = {};
+  const ask = async ({
+    client,
+    config: used
+  }: (typeof attempts)[number]): Promise<LlmResult & { readonly query?: string | undefined }> =>
+    client instanceof Anthropic ?
+      requestClaude(client, used.model, messages, instructions, stablePrefix, offerSearch)
+    : requestOnce(client, used, messages, instructions, userId, feature, channelId, offerSearch);
+
   for (const [i, attempt] of attempts.entries()) {
     const last = i === attempts.length - 1;
     try {
-      const result =
-        attempt.client instanceof Anthropic ?
-          await requestClaude(attempt.client, attempt.config.model, rest[0], rest[1])
-        : await requestOnce(attempt.client, attempt.config, ...rest);
-      if (last || result.text.trim() !== '') return result;
+      let result = await ask(attempt);
+      if (result.query !== undefined) {
+        const { query, inputTokens, cachedInputTokens } = result;
+        const { facts, source } = await searchWeb(query);
+        // A plain message instead of a tool result: every provider takes it, and a fallback can
+        // use what was found. Without the tool, a page can't cause another search.
+        messages = [...input, { role: 'user', content: resultNote(query, facts) }];
+        offerSearch = false;
+        // The prompt size without the results, which the caller calibrates on.
+        searched = { inputTokens, cachedInputTokens, source };
+        result = await ask(attempt);
+      }
+      if (last || result.text.trim() !== '') return { ...result, ...searched };
       console.log(`${attempt.config.model} answered nothing, trying the next one`);
     } catch (error) {
       if (last) throw error;
@@ -166,7 +311,8 @@ export async function requestLlm(
 }
 
 /**
- * Sends a request to the configured OpenAI-compatible Responses API and returns the reply text.
+ * Sends a request to the configured OpenAI-compatible Responses API and returns the reply text,
+ * with a link to its source when the web was searched.
  */
 export async function createLlmResponse(
   openai: ReadonlyOpenAI,
@@ -175,7 +321,19 @@ export async function createLlmResponse(
   instructions: string,
   userId: string,
   feature: LlmFeature,
-  channelId: string
+  channelId: string,
+  search = false
 ): Promise<string> {
-  return (await requestLlm(openai, config, input, instructions, userId, feature, channelId)).text;
+  const { text, source } = await requestLlm(
+    openai,
+    config,
+    input,
+    instructions,
+    userId,
+    feature,
+    channelId,
+    undefined,
+    search
+  );
+  return withSource(text, source);
 }

@@ -181,20 +181,21 @@ const bot = await (async (): Promise<Readonly<Bot>> => {
     DEEPL_API_KEY !== undefined ? new DeepLClient(DEEPL_API_KEY) : undefined;
   const newLlmClient = (
     apiKey: string | undefined,
-    config: Pick<LlmCommandConfig, 'baseUrl' | 'headers'>
+    config: Pick<LlmCommandConfig, 'baseUrl' | 'headers'>,
+    limits: Readonly<{ timeout: number; maxRetries?: number }> = { timeout: 60_000 }
   ): ReadonlyOpenAI | undefined =>
     apiKey !== undefined ?
-      new OpenAI({
-        apiKey,
-        baseURL: config.baseUrl,
-        defaultHeaders: config.headers,
-        timeout: 60_000
-      })
+      new OpenAI({ apiKey, baseURL: config.baseUrl, defaultHeaders: config.headers, ...limits })
     : undefined;
   const openai: LlmClients = {
     chatgpt: newLlmClient(llmApiKeys.chatgpt, llmConfig.chatgpt),
     explain: newLlmClient(llmApiKeys.explain, llmConfig.explain),
-    chat: llmConfig.chat.enabled ? newLlmClient(llmApiKeys.chat, llmConfig.chat) : undefined
+    // OpenCode Go sometimes holds a request for minutes, and the same one sent again is answered in
+    // seconds. So chat asks again soon, then moves on to the fallbacks.
+    chat:
+      llmConfig.chat.enabled ?
+        newLlmClient(llmApiKeys.chat, llmConfig.chat, { timeout: 20_000, maxRetries: 1 })
+      : undefined
   };
   if (llmConfig.chat.enabled && openai.chat === undefined)
     console.warn(`⚠️  Chat is enabled but ${llmConfig.chat.apiKeyEnv} is not set; chat is off.`);

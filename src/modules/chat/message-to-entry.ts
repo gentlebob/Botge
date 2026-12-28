@@ -16,6 +16,7 @@ import type {
   ChatLinkPreview,
   ChatUserRef
 } from './chat-entry.ts';
+import { withoutSource } from './source-line.ts';
 
 // Hosts serving Discord attachments. The same file is reachable on both, and
 // every URL carries a signature (ex/is/hm) that expires after about a day,
@@ -229,7 +230,7 @@ export function draftFromMessage(message: Readonly<Message>, maxImages: number):
   const source = contentSource(message);
   const { mentions } = source;
 
-  const text = normalizeContent(source.content, {
+  const text = normalizeContent(withoutSource(source.content), {
     user: (id) => mentions.users.get(id)?.username,
     role: (id) => mentions.roles.get(id)?.name,
     channel: (id) => {

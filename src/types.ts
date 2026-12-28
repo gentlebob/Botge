@@ -55,6 +55,7 @@ export type BotgeConfig = {
   };
   readonly repostDetection?: RepostDetectionConfig;
   readonly llm?: {
+    readonly webSearch?: FeatureJson<LlmWebSearchSettings>;
     readonly chatgpt?: Partial<LlmCommandConfig>;
     readonly explain?: Partial<LlmExplainConfig>;
     readonly chat?: LlmChatConfigJson;
@@ -84,6 +85,12 @@ export type LlmEndpointConfig = {
 };
 
 export type LlmFallbackConfig = Pick<LlmEndpointConfig, 'apiKeyEnv' | 'baseUrl' | 'model'>;
+
+// Web search by the Claude in fallbacks, for /answer and messages that address the bot.
+export type LlmWebSearchSettings = {
+  // Searches per UTC day; past it the model answers without searching.
+  readonly maxPerDay: number;
+};
 
 // Endpoint, request and prompt settings of one LLM-backed command.
 export type LlmCommandConfig = LlmEndpointConfig & {
@@ -123,7 +130,7 @@ export type LlmChatImageCaptions = {
 
 // An opt-in feature: its settings exist only when it is enabled.
 export type Feature<T> = { readonly enabled: false } | (T & { readonly enabled: true });
-type FeatureJson<T> = Partial<T> & { readonly enabled: boolean };
+export type FeatureJson<T> = Partial<T> & { readonly enabled: boolean };
 
 export type LlmChatLinkReadingSettings = {
   readonly sites: readonly LinkSite[];
@@ -234,6 +241,7 @@ export type LlmChatConfig = { readonly enabled: false } | LlmChatEnabledConfig;
 
 export type LlmConfig = {
   readonly fallbacks: readonly LlmFallbackConfig[];
+  readonly webSearch: Feature<LlmWebSearchSettings>;
   readonly chatgpt: LlmCommandConfig;
   readonly explain: LlmExplainConfig;
   readonly chat: LlmChatConfig;

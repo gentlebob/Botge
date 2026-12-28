@@ -20,6 +20,7 @@ vi.mock('@anthropic-ai/sdk', () => ({
 }));
 vi.mock('src/api/config/llm-config.ts', () => ({
   llmConfig: {
+    webSearch: { enabled: true, maxPerDay: 3 },
     fallbacks: [
       { apiKeyEnv: 'UNSET_KEY', baseUrl: 'https://unset.test', model: 'unset' },
       { apiKeyEnv: 'BACKUP_KEY', baseUrl: 'https://backup.test', model: 'backup' },
@@ -28,7 +29,7 @@ vi.mock('src/api/config/llm-config.ts', () => ({
   }
 }));
 
-const { createLlmResponse } = await import('src/api/llm.ts');
+const { createLlmResponse, requestLlm } = await import('src/api/llm.ts');
 
 const main = vi.fn();
 const ask = async (): Promise<string> =>
@@ -102,9 +103,175 @@ test('sends the same question and picture to Claude', async () => {
   );
 });
 
+type SentBlock = { readonly text: string; readonly cache_control?: unknown };
+
+const line = (n: number): string => `#${n} @user: ${'hello '.repeat(20)}`;
+const history = (count: number): string =>
+  Array.from({ length: count }, (_, i) => line(i)).join('\n');
+
+const askClaude = async (
+  stablePrefix: string | undefined,
+  text: string
+): Promise<{ readonly blocks: readonly SentBlock[]; readonly inputTokens: number | undefined }> => {
+  main.mockRejectedValue(new Error('down'));
+  backup.mockRejectedValue(new Error('down'));
+  claude.mockResolvedValue({
+    stop_reason: 'end_turn',
+    content: [{ type: 'text', text: 'ok' }],
+    usage: {
+      input_tokens: 5,
+      cache_creation_input_tokens: 10,
+      cache_read_input_tokens: 100,
+      output_tokens: 2
+    }
+  });
+  const { inputTokens } = await requestLlm(
+    { responses: { create: main } } as never,
+    { model: 'main', options: {}, sessionHeader: null } as never,
+    [{ role: 'user', content: text }],
+    '',
+    'u1',
+    'chat',
+    'c1',
+    stablePrefix
+  );
+  const [{ messages }] = claude.mock.lastCall as [
+    { readonly messages: readonly [{ readonly content: readonly SentBlock[] }] }
+  ];
+  return { blocks: messages[0].content, inputTokens };
+};
+
+test('caches a growing history on Claude so the next request can reuse it', async () => {
+  const marked = (blocks: readonly SentBlock[]): number =>
+    blocks.findIndex((block) => block.cache_control !== undefined);
+  const first = `${history(100)}\n\ntask one`;
+  const second = `${history(180)}\n\ntask two`;
+
+  const { blocks: before, inputTokens } = await askClaude(history(100), first);
+  const { blocks: after } = await askClaude(history(180), second);
+
+  expect(before.map(({ text }) => text).join('')).toBe(first);
+  expect(after.map(({ text }) => text).join('')).toBe(second);
+  expect(before.filter((block) => block.cache_control !== undefined)).toHaveLength(1);
+  expect(marked(before)).toBe(before.length - 2);
+  expect(marked(after)).toBeGreaterThan(marked(before));
+  const cached = before.slice(0, marked(before) + 1).map(({ text }) => text);
+  expect(after.slice(0, cached.length).map(({ text }) => text)).toEqual(cached);
+  expect(inputTokens).toBe(115);
+});
+
+test.each([
+  ['a short history', history(3)],
+  ['no stable start', undefined]
+])('sends Claude one uncached block for %s', async (_name, stablePrefix) => {
+  const text = `${stablePrefix ?? history(100)}\n\ntask`;
+  expect((await askClaude(stablePrefix, text)).blocks).toEqual([{ type: 'text', text }]);
+});
+
 test('fails when every provider fails', async () => {
   main.mockRejectedValue(new Error('down'));
   backup.mockRejectedValue(new Error('down'));
   claude.mockRejectedValue(new Error('also down'));
   await expect(ask()).rejects.toThrow('also down');
+});
+
+const searchable = async (): ReturnType<typeof requestLlm> =>
+  requestLlm(
+    { responses: { create: main } } as never,
+    { model: 'main', options: {}, sessionHeader: null } as never,
+    [{ role: 'user', content: 'who won?' }],
+    '',
+    'u1',
+    'chat',
+    'c1',
+    undefined,
+    true
+  );
+const ASKS_SEARCH = {
+  output_text: '',
+  output: [{ type: 'function_call', name: 'web_search', arguments: '{"query":"final score"}' }],
+  usage: { input_tokens: 7, input_tokens_details: { cached_tokens: 3 }, output_tokens: 1 }
+};
+const searched = (count: number): object => ({
+  stop_reason: 'end_turn',
+  content: [
+    { type: 'text', text: 'Let me look. ' },
+    { type: 'server_tool_use', name: 'web_search' },
+    { type: 'web_search_tool_result', content: [] },
+    { type: 'text', text: 'Red ', citations: null },
+    {
+      type: 'text',
+      text: 'won.',
+      citations: [{ type: 'web_search_result_location', url: 'https://www.news.test/a' }]
+    }
+  ],
+  usage: { input_tokens: 900, output_tokens: 2, server_tool_use: { web_search_requests: count } }
+});
+
+test('does not search unless the caller allows it', async () => {
+  main.mockResolvedValue({ output_text: 'from main' });
+  await ask();
+  expect(main.mock.lastCall?.[0]).not.toHaveProperty('tools');
+  await askClaude(undefined, 'hi');
+  expect(claude.mock.lastCall?.[0]).not.toHaveProperty('tools');
+});
+
+test('answers itself when the model needs no search', async () => {
+  main.mockResolvedValue({ output_text: 'from main', output: [{ type: 'message' }] });
+  expect((await searchable()).text).toBe('from main');
+  expect(main.mock.lastCall?.[0]).toHaveProperty('tools');
+  expect(claude).not.toHaveBeenCalled();
+});
+
+const sentMessages = (): unknown => (main.mock.lastCall?.[0] as { readonly input: unknown }).input;
+
+test('answers without the search when it fails', async () => {
+  main.mockResolvedValueOnce(ASKS_SEARCH).mockResolvedValueOnce({ output_text: 'my guess' });
+  claude.mockRejectedValue(new Error('web search is not enabled'));
+  expect(await searchable()).toMatchObject({ text: 'my guess', source: undefined });
+  expect(main.mock.lastCall?.[0]).not.toHaveProperty('tools');
+});
+
+test('lets Claude search and the asking model answer, then stops at the daily cap', async () => {
+  main.mockResolvedValueOnce(ASKS_SEARCH).mockResolvedValueOnce({ output_text: 'Red, obviously.' });
+  claude.mockResolvedValue(searched(1));
+  expect(await searchable()).toMatchObject({
+    text: 'Red, obviously.',
+    source: 'https://www.news.test/a',
+    inputTokens: 7,
+    cachedInputTokens: 3
+  });
+  const [request] = claude.mock.lastCall as [Readonly<Record<string, unknown>>];
+  expect(request).toMatchObject({ max_tokens: 400, tools: [{ name: 'web_search', max_uses: 1 }] });
+  // Claude gets the query, not the chat.
+  expect(JSON.stringify(request['messages'])).toContain('final score');
+  expect(JSON.stringify(request['messages'])).not.toContain('who won?');
+  expect(sentMessages()).toEqual([
+    { role: 'user', content: 'who won?' },
+    { role: 'user', content: expect.stringContaining('Red won.') as string }
+  ]);
+  expect(main.mock.lastCall?.[0]).not.toHaveProperty('tools');
+
+  // Claude searches by itself when it is the one answering.
+  main.mockRejectedValue(new Error('down'));
+  backup.mockRejectedValue(new Error('down'));
+  claude.mockResolvedValue(searched(2));
+  expect((await searchable()).text).toBe('Red won.');
+
+  main.mockReset().mockResolvedValue({ output_text: 'from main' });
+  expect((await searchable()).text).toBe('from main');
+  expect(main.mock.lastCall?.[0]).not.toHaveProperty('tools');
+});
+
+test('a fallback uses what was already found', async () => {
+  vi.useFakeTimers({ now: Date.now() + 86_400_000, toFake: ['Date'] });
+  main.mockResolvedValueOnce(ASKS_SEARCH).mockRejectedValueOnce(new Error('down'));
+  claude.mockResolvedValue(searched(1));
+  expect(await searchable()).toMatchObject({
+    text: 'from backup',
+    source: 'https://www.news.test/a'
+  });
+  expect(claude).toHaveBeenCalledOnce();
+  expect(JSON.stringify(backup.mock.lastCall?.[0])).toContain('Red won.');
+  vi.useRealTimers();
 });

@@ -85,6 +85,17 @@ describe('scoreReplyOpportunity', () => {
 });
 
 describe('generateReply', () => {
+  test('links the page a searched reply came from', async () => {
+    requestLlmMock.mockResolvedValue({
+      text: '<reply>Red won.</reply>',
+      source: 'https://www.news.test/a'
+    });
+    expect(await generateReply(context, prompt, [], true)).toBe(
+      'Red won.\n-# [news.test](<https://www.news.test/a>)'
+    );
+    expect(requestLlmMock.mock.lastCall?.at(-1)).toBe(true);
+  });
+
   const reply = async (shared?: string): Promise<string> => {
     requestLlmMock.mockResolvedValue({ text: 'ok' });
     await generateReply(context, { ...prompt, ...(shared === undefined ? {} : { shared }) });

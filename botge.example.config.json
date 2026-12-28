@@ -34,6 +34,8 @@
   },
 
   "llm": {
+    "webSearch": { "enabled": false, "maxPerDay": 100 },
+
     "chatgpt": {
       "apiKeyEnv": "OPENAI_API_KEY",
       "baseUrl": "https://opencode.ai/inference/go/openai/v1",
