@@ -1,5 +1,8 @@
 /** @format */
 
+// Base64 test data
+// cspell:ignore QUJD
+
 import { beforeEach, expect, test, vi } from 'vitest';
 
 const { backup, claude } = vi.hoisted(() => {
@@ -197,7 +200,7 @@ const searched = (count: number): object => ({
   content: [
     { type: 'text', text: 'Let me look. ' },
     { type: 'server_tool_use', name: 'web_search' },
-    { type: 'web_search_tool_result', content: [] },
+    { type: 'web_search_tool_result', content: [{ type: 'web_search_result' }] },
     { type: 'text', text: 'Red ', citations: null },
     {
       type: 'text',
@@ -220,7 +223,14 @@ test('answers itself when the model needs no search', async () => {
   main.mockResolvedValue({ output_text: 'from main', output: [{ type: 'message' }] });
   expect((await searchable()).text).toBe('from main');
   // Grok rejects a request with a function called web_search.
-  expect(main.mock.lastCall?.[0]).toMatchObject({ tools: [{ name: 'search_the_web' }] });
+  expect(main.mock.lastCall?.[0]).toMatchObject({
+    tools: [
+      {
+        name: 'search_the_web',
+        description: expect.stringContaining(new Date().toISOString().slice(0, 10)) as string
+      }
+    ]
+  });
   expect(claude).not.toHaveBeenCalled();
 });
 
@@ -231,6 +241,30 @@ test('answers without the search when it fails', async () => {
   claude.mockRejectedValue(new Error('web search is not enabled'));
   expect(await searchable()).toMatchObject({ text: 'my guess' });
   expect(main.mock.lastCall?.[0]).not.toHaveProperty('tools');
+});
+
+test.each([
+  ['Claude does not search', []],
+  [
+    'the search fails inside a good response',
+    [
+      {
+        type: 'web_search_tool_result',
+        content: { type: 'web_search_tool_result_error', error_code: 'unavailable' }
+      }
+    ]
+  ],
+  ['the search finds no pages', [{ type: 'web_search_tool_result', content: [] }]]
+])('does not pass on facts when %s', async (_, blocks) => {
+  main.mockResolvedValueOnce(ASKS_SEARCH).mockResolvedValueOnce({ output_text: 'my guess' });
+  claude.mockResolvedValue({
+    stop_reason: 'end_turn',
+    content: [...blocks, { type: 'text', text: 'From memory, Blue won.' }],
+    usage: { input_tokens: 9, output_tokens: 2 }
+  });
+  expect((await searchable()).text).toBe('my guess');
+  expect(JSON.stringify(sentMessages())).toContain('The search did not work');
+  expect(JSON.stringify(sentMessages())).not.toContain('Blue won');
 });
 
 test('lets Claude search and the asking model answer, then stops at the daily cap', async () => {

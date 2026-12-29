@@ -4,7 +4,7 @@ import { llmConfig } from './config/llm-config.ts';
 
 const { webSearch: config } = llmConfig;
 
-export const WHEN_TO_SEARCH =
+const WHEN_TO_SEARCH =
   "Search when the answer depends on facts that are new, may have changed or you are not sure of, such as news, prices, scores, releases or a name you don't recognize. Search before you say that you don't know or never heard of something. Never for small talk, jokes, opinions or questions about yourself, or when the chat already has the answer. Leave the names of chat members out of the search.";
 
 // Searches made on `day` (UTC). In memory, so a restart starts the count again.
@@ -25,6 +25,11 @@ export function canSearch(): boolean {
 
 export function countSearches(count: number): void {
   used += count;
+}
+
+/** What the search tool is for. The model doesn't know the date by itself. */
+export function searchDescription(): string {
+  return `Search the web. Today is ${today()}. ${WHEN_TO_SEARCH}`;
 }
 
 /** Asks for facts only: the model that asked for the search writes the reply itself. */

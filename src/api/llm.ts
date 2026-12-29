@@ -10,8 +10,8 @@ import {
   canSearch,
   countSearches,
   resultNote,
-  searchPrompt,
-  WHEN_TO_SEARCH
+  searchDescription,
+  searchPrompt
 } from './web-search.ts';
 import { logError } from '../utils/public/log-error.ts';
 import type { ReadonlyOpenAI, OpenAIResponseInput, LlmEndpointConfig } from '../types.ts';
@@ -52,11 +52,7 @@ export type LlmResult = {
 
 // Every model, Claude too, asks for a search with this tool, then writes the answer from the facts.
 // Not "web_search": Grok keeps that name for its own tool and rejects the whole request.
-const SEARCH_TOOL = {
-  name: 'search_the_web',
-  description: `Search the web. ${WHEN_TO_SEARCH}`,
-  strict: true
-} as const;
+const SEARCH_TOOL = { name: 'search_the_web', strict: true } as const;
 const SEARCH_PARAMETERS = {
   type: 'object' as const,
   properties: { query: { type: 'string', description: 'A short search query.' } },
@@ -73,6 +69,7 @@ const CLAUDE_SEARCH_TOOL: Anthropic.WebSearchTool20250305 = {
   max_uses: 1
 };
 
+// Only Claude's own API: OpenCode drops the search tools of its models and answers without them.
 const searcher = fallbacks.find(({ client }) => client instanceof Anthropic);
 if (llmConfig.webSearch.enabled && searcher === undefined)
   console.warn('⚠️  Web search is enabled but llm.fallbacks has no Claude with a key; it is off.');
@@ -100,7 +97,12 @@ async function requestOnce(
         {
           tools: [
             ...(config.options.tools ?? []),
-            { ...SEARCH_TOOL, type: 'function', parameters: SEARCH_PARAMETERS }
+            {
+              ...SEARCH_TOOL,
+              type: 'function',
+              description: searchDescription(),
+              parameters: SEARCH_PARAMETERS
+            }
           ]
         }
       : {})
@@ -173,8 +175,17 @@ async function searchWeb(query: string): Promise<string> {
       { timeout: 15_000, maxRetries: 0 }
     );
     countSearches(response.usage.server_tool_use?.web_search_requests ?? 0);
-    const facts = readClaude(response);
-    console.log(`🔎 Web search took ${Date.now() - start} ms: ${query}`);
+    // Claude can also answer from memory, and a failed search is no HTTP error. Neither is a fact.
+    const found = response.content.some(
+      (block) =>
+        block.type === 'web_search_tool_result'
+        && Array.isArray(block.content)
+        && block.content.length > 0
+    );
+    const facts = found ? readClaude(response) : '';
+    console.log(
+      `🔎 Web search ${found ? 'took' : 'found nothing in'} ${Date.now() - start} ms: ${query}`
+    );
     return facts.trim() === '' ? nothing : facts;
   } catch (error) {
     logError(error, 'Web search failed, answering without it');
@@ -221,7 +232,13 @@ async function requestClaude(
     max_tokens: 8192,
     output_config: { effort: 'low' },
     ...(instructions !== '' ? { system: instructions } : {}),
-    ...(offerSearch ? { tools: [{ ...SEARCH_TOOL, input_schema: SEARCH_PARAMETERS }] } : {}),
+    ...(offerSearch ?
+      {
+        tools: [
+          { ...SEARCH_TOOL, description: searchDescription(), input_schema: SEARCH_PARAMETERS }
+        ]
+      }
+    : {}),
     messages: [{ role: 'user', content }]
   });
 
