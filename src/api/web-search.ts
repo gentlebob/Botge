@@ -5,7 +5,7 @@ import { llmConfig } from './config/llm-config.ts';
 const { webSearch: config } = llmConfig;
 
 export const WHEN_TO_SEARCH =
-  'Search only when the answer depends on facts that are new, may have changed or you are not sure of, such as news, prices, scores or releases. Never for small talk, jokes or opinions, or when the chat already has the answer. Leave the names of chat members out of the search.';
+  "Search when the answer depends on facts that are new, may have changed or you are not sure of, such as news, prices, scores, releases or a name you don't recognize. Search before you say that you don't know or never heard of something. Never for small talk, jokes, opinions or questions about yourself, or when the chat already has the answer. Leave the names of chat members out of the search.";
 
 // Searches made on `day` (UTC). In memory, so a restart starts the count again.
 let day = '';
