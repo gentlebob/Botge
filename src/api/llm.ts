@@ -51,8 +51,9 @@ export type LlmResult = {
 };
 
 // Every model, Claude too, asks for a search with this tool, then writes the answer from the facts.
+// Not "web_search": Grok keeps that name for its own tool and rejects the whole request.
 const SEARCH_TOOL = {
-  name: 'web_search',
+  name: 'search_the_web',
   description: `Search the web. ${WHEN_TO_SEARCH}`,
   strict: true
 } as const;

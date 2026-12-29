@@ -189,7 +189,7 @@ const searchable = async (): ReturnType<typeof requestLlm> =>
   );
 const ASKS_SEARCH = {
   output_text: '',
-  output: [{ type: 'function_call', name: 'web_search', arguments: '{"query":"final score"}' }],
+  output: [{ type: 'function_call', name: 'search_the_web', arguments: '{"query":"final score"}' }],
   usage: { input_tokens: 7, input_tokens_details: { cached_tokens: 3 }, output_tokens: 1 }
 };
 const searched = (count: number): object => ({
@@ -219,7 +219,8 @@ test('does not search unless the caller allows it', async () => {
 test('answers itself when the model needs no search', async () => {
   main.mockResolvedValue({ output_text: 'from main', output: [{ type: 'message' }] });
   expect((await searchable()).text).toBe('from main');
-  expect(main.mock.lastCall?.[0]).toHaveProperty('tools');
+  // Grok rejects a request with a function called web_search.
+  expect(main.mock.lastCall?.[0]).toMatchObject({ tools: [{ name: 'search_the_web' }] });
   expect(claude).not.toHaveBeenCalled();
 });
 
@@ -257,7 +258,7 @@ test('lets Claude search and the asking model answer, then stops at the daily ca
   claude
     .mockResolvedValueOnce({
       stop_reason: 'tool_use',
-      content: [{ type: 'tool_use', name: 'web_search', input: { query: 'final score' } }],
+      content: [{ type: 'tool_use', name: 'search_the_web', input: { query: 'final score' } }],
       usage: { input_tokens: 5, output_tokens: 2 }
     })
     .mockResolvedValueOnce(searched(2))
