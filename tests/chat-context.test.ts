@@ -5,7 +5,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { describe, expect, test } from 'vitest';
-import { withoutSource, withSource } from 'src/modules/chat/source-line.ts';
 import { EmbedType } from 'discord.js';
 
 import {
@@ -308,11 +307,4 @@ describe('ChatDatabase captions', () => {
     database.setCaption('k', 'a cat');
     expect(database.getCaption('k')).toBe('a cat');
   });
-});
-
-test('keeps the source line of a searched answer out of the history', () => {
-  const answer = withSource('Red won.', 'https://www.news.test/a?b=(1)');
-  expect(answer).toBe('Red won.\n-# [news.test](<https://www.news.test/a?b=(1)>)');
-  expect(withoutSource(answer)).toBe('Red won.');
-  expect(withSource('', 'https://news.test')).toBe('');
 });
