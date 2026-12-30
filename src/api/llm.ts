@@ -10,8 +10,9 @@ import {
   canSearch,
   countSearches,
   resultNote,
-  searchDescription,
-  searchPrompt
+  searchNote,
+  searchPrompt,
+  searchQuery
 } from './web-search.ts';
 import { logError } from '../utils/public/log-error.ts';
 import type { ReadonlyOpenAI, OpenAIResponseInput, LlmEndpointConfig } from '../types.ts';
@@ -50,18 +51,6 @@ export type LlmResult = {
   readonly outputTokens: number | undefined;
 };
 
-// Every model, Claude too, asks for a search with this tool, then writes the answer from the facts.
-// Not "web_search": Grok keeps that name for its own tool and rejects the whole request.
-const SEARCH_TOOL = { name: 'search_the_web', strict: true } as const;
-const SEARCH_PARAMETERS = {
-  type: 'object' as const,
-  properties: { query: { type: 'string', description: 'A short search query.' } },
-  required: ['query'],
-  additionalProperties: false
-};
-type SearchInput = { readonly query: string };
-type Answer = LlmResult & { readonly query: string | undefined };
-
 // This version searches directly; the later ones run code first, which is slower.
 const CLAUDE_SEARCH_TOOL: Anthropic.WebSearchTool20250305 = {
   type: 'web_search_20250305',
@@ -81,9 +70,8 @@ async function requestOnce(
   instructions: string,
   userId: string,
   feature: LlmFeature,
-  channelId: string,
-  offerSearch: boolean
-): Promise<Answer> {
+  channelId: string
+): Promise<LlmResult> {
   const { sessionHeader } = config;
 
   const response = await openai.responses.create(
@@ -92,39 +80,15 @@ async function requestOnce(
       model: config.model,
       input: input,
       instructions: instructions !== '' ? instructions : null,
-      ...(config.sendSafetyIdentifier ? { safety_identifier: userId } : {}),
-      ...(offerSearch ?
-        {
-          tools: [
-            ...(config.options.tools ?? []),
-            {
-              ...SEARCH_TOOL,
-              type: 'function',
-              description: searchDescription(),
-              parameters: SEARCH_PARAMETERS
-            }
-          ]
-        }
-      : {})
+      ...(config.sendSafetyIdentifier ? { safety_identifier: userId } : {})
     },
     sessionHeader !== null ?
       { headers: { [sessionHeader]: sessionId(feature, channelId) } }
     : undefined
   );
 
-  const call =
-    offerSearch ?
-      response.output.find(
-        (item) => item.type === 'function_call' && item.name === SEARCH_TOOL.name
-      )
-    : undefined;
-
   return {
     text: response.output_text,
-    query:
-      call?.type === 'function_call' ?
-        (JSON.parse(call.arguments) as SearchInput).query
-      : undefined,
     inputTokens: response.usage?.input_tokens,
     cachedInputTokens: response.usage?.input_tokens_details.cached_tokens,
     outputTokens: response.usage?.output_tokens
@@ -198,9 +162,8 @@ async function requestClaude(
   model: string,
   input: OpenAIResponseInput,
   instructions: string,
-  stablePrefix: string,
-  offerSearch: boolean
-): Promise<Answer> {
+  stablePrefix: string
+): Promise<LlmResult> {
   const content = input
     .flatMap<OpenAI.Responses.ResponseInputContent | string>(
       (item) => (item as OpenAI.Responses.EasyInputMessage).content
@@ -232,23 +195,14 @@ async function requestClaude(
     max_tokens: 8192,
     output_config: { effort: 'low' },
     ...(instructions !== '' ? { system: instructions } : {}),
-    ...(offerSearch ?
-      {
-        tools: [
-          { ...SEARCH_TOOL, description: searchDescription(), input_schema: SEARCH_PARAMETERS }
-        ]
-      }
-    : {}),
     messages: [{ role: 'user', content }]
   });
 
   const { usage } = response;
   const cached = usage.cache_read_input_tokens ?? 0;
-  const call = response.content.find((block) => block.type === 'tool_use');
 
   return {
     text: readClaude(response),
-    query: call === undefined ? undefined : (call.input as SearchInput).query,
     // Claude counts cached tokens apart from input_tokens; the others include them.
     inputTokens: usage.input_tokens + (usage.cache_creation_input_tokens ?? 0) + cached,
     cachedInputTokens: cached,
@@ -285,22 +239,23 @@ export async function requestLlm(
       config: { ...config, model, sendSafetyIdentifier: false }
     }))
   ];
-  let messages = input;
   let offerSearch = search && searcher !== undefined && canSearch();
+  let messages = offerSearch ? [...input, { role: 'user' as const, content: searchNote() }] : input;
   let searched: Partial<LlmResult> = {};
-  const ask = async ({ client, config: used }: (typeof attempts)[number]): Promise<Answer> =>
+  const ask = async ({ client, config: used }: (typeof attempts)[number]): Promise<LlmResult> =>
     client instanceof Anthropic ?
-      requestClaude(client, used.model, messages, instructions, stablePrefix, offerSearch)
-    : requestOnce(client, used, messages, instructions, userId, feature, channelId, offerSearch);
+      requestClaude(client, used.model, messages, instructions, stablePrefix)
+    : requestOnce(client, used, messages, instructions, userId, feature, channelId);
 
   for (const [i, attempt] of attempts.entries()) {
     const last = i === attempts.length - 1;
     try {
       let result = await ask(attempt);
-      if (result.query !== undefined) {
-        const { query, inputTokens, cachedInputTokens } = result;
-        // A plain message instead of a tool result: every provider takes it, and a fallback can
-        // use what was found. Without the tool, a page can't cause another search.
+      const query = offerSearch ? searchQuery(result.text) : undefined;
+      if (query !== undefined) {
+        const { inputTokens, cachedInputTokens } = result;
+        // A fallback can use what was found too. Without the search note, a page can't cause
+        // another search.
         messages = [...input, { role: 'user', content: resultNote(query, await searchWeb(query)) }];
         offerSearch = false;
         // The prompt size without the results, which the caller calibrates on.
