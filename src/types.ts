@@ -313,6 +313,8 @@ export type SevenTVEmotes = {
   readonly emotes: readonly SevenTVEmoteInSet[];
   readonly owner: { readonly username: string };
 };
+// A set as it is saved on disk.
+export type SevenTVEmoteSet = Omit<SevenTVEmotes, 'owner'>;
 export type BTTVPersonalEmotes = {
   readonly message?: string;
   readonly channelEmotes: readonly BTTVEmote[];

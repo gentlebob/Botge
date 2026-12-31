@@ -8,6 +8,7 @@ import { PersonalEmoteMatcherConstructor } from '../../modules/emote-matcher/emo
 import type { PersonalEmoteSets } from '../../modules/emote-matcher/personal-emote-sets.ts';
 
 import { Guild } from '../../modules/discord/guild.ts';
+import { logError } from '../public/log-error.ts';
 
 export async function newGuild(
   guildId: string,
@@ -28,21 +29,24 @@ export async function newGuild(
   const addEmotePermittedRoleIds = permittedRoleIdsDatabase.getAddEmotePermittedRoleIds(guildId);
   const addEmotePermitNoRole = permittedRoleIdsDatabase.getAddEmotePermitNoRole(guildId);
 
-  const personalEmoteMatcherConstructor = PersonalEmoteMatcherConstructor.create(
+  const personalEmoteMatcherConstructor = await PersonalEmoteMatcherConstructor.create(
     guildId,
     personalEmoteSets,
     loadBTTVEmotes,
     loadFFZEmotes
   );
-  const emoteMatcher = (await personalEmoteMatcherConstructor).constructEmoteMatcher();
-  const twitchClipsMeilisearchIndex = twitchClipsMeilisearch?.getOrCreateIndex(guildId);
+
+  // Only clips need the index, so don't make the guild wait for Meilisearch.
+  twitchClipsMeilisearch?.ensureIndex(guildId).catch((error: unknown) => {
+    logError(error, 'Error at ensuring the clips index');
+  });
 
   return new Guild(
     guildId,
     broadcasterName,
-    await twitchClipsMeilisearchIndex,
-    await emoteMatcher,
-    await personalEmoteMatcherConstructor,
+    twitchClipsMeilisearch?.getIndex(guildId),
+    personalEmoteMatcherConstructor.constructEmoteMatcher(),
+    personalEmoteMatcherConstructor,
     settingsPermittedRoleIds,
     addEmotePermittedRoleIds,
     addEmotePermitNoRole

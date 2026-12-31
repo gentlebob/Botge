@@ -98,8 +98,23 @@ export class Guild {
     this.#allowEveryoneToAddEmote = !this.#allowEveryoneToAddEmote;
   }
 
-  public async refreshEmoteMatcher(): Promise<void> {
-    this.#emoteMatcher = await this.#personalEmoteMatcherConstructor.constructEmoteMatcher();
+  public rebuildEmoteMatcher(): void {
+    this.#emoteMatcher = this.#personalEmoteMatcherConstructor.constructEmoteMatcher();
+  }
+
+  public async refreshSevenTVEmotes(): Promise<void> {
+    const changed = await this.#personalEmoteMatcherConstructor.refreshSevenTVPersonalEmotes();
+    if (changed) this.rebuildEmoteMatcher();
+  }
+
+  public async refreshBTTVAndFFZEmotes(): Promise<void> {
+    const changed = await this.#personalEmoteMatcherConstructor.refreshBTTVAndFFZPersonalEmotes();
+    if (changed) this.rebuildEmoteMatcher();
+  }
+
+  public async refreshAddedEmotes(): Promise<void> {
+    const changed = await this.#personalEmoteMatcherConstructor.refreshAddedEmotes();
+    if (changed) this.rebuildEmoteMatcher();
   }
 
   public async changeBroadcasterNameAndRefreshClips(
@@ -200,8 +215,11 @@ export class Guild {
     if (maxTotalHits === null || maxTotalHits === undefined)
       throw new Error('pagination max total hits not set');
 
-    const clipsge: readonly TwitchClip[] = (
-      await this.#twitchClipsMeilisearchIndex.getDocuments({ limit: maxTotalHits })
+    const clipsge: readonly Pick<TwitchClip, 'creator_name' | 'game_id' | 'created_at'>[] = (
+      await this.#twitchClipsMeilisearchIndex.getDocuments({
+        limit: maxTotalHits,
+        fields: ['creator_name', 'game_id', 'created_at']
+      })
     ).results
       .map((record: ReadonlyRecordAny) => record as TwitchClip)
       .sort((a, b) => b.created_at.localeCompare(a.created_at));

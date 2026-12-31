@@ -28,6 +28,7 @@ import { BroadcasterNameAndPersonalEmoteSetsDatabase } from './database/broadcas
 import { PermittedRoleIdsDatabase } from './database/permitted-role-ids-database.ts';
 import { AddedEmotesDatabase } from './database/added-emotes-database.ts';
 import { PingsDatabase } from './database/pings-database.ts';
+import { ApiCacheDatabase } from './database/api-cache-database.ts';
 import { RepostDatabase } from './database/repost-database.ts';
 import { UsersDatabase } from './database/users-database.ts';
 import { ChatDatabase } from './database/chat-database.ts';
@@ -84,6 +85,7 @@ const DATABASE_PATHS = {
   permitRoleIds: `${DATABASE_DIR}/permitRoleIds.sqlite`,
   broadcasterNameAndPersonalEmoteSets: `${DATABASE_DIR}/broadcasterNameAndPersonalEmoteSets.sqlite`,
   users: `${DATABASE_DIR}/users.sqlite`,
+  apiCache: `${DATABASE_DIR}/apiCache.sqlite`,
   repostDetection: `${DATABASE_DIR}/repostDetection.sqlite`,
   chat: `${DATABASE_DIR}/chat.sqlite`
 } as const;
@@ -96,7 +98,7 @@ const COMMANDS_PATH = `${DATABASE_DIR}/commands.txt` as const;
  *
  * Deletes everything in the {@link TMP_DIR} directory, but not the directory itself.
  */
-const ensureDirs = (async (): Promise<void> => {
+await (async (): Promise<void> => {
   await ensureDir(DATABASE_DIR);
   await ensureDir(TMP_DIR);
 
@@ -221,6 +223,10 @@ const bot = await (async (): Promise<Readonly<Bot>> => {
     DATABASE_PATHS.addedEmotes
   );
 
+  const apiCacheDatabase: Readonly<ApiCacheDatabase> = new ApiCacheDatabase(
+    DATABASE_PATHS.apiCache
+  );
+
   const usersDatabase: Readonly<UsersDatabase> = new UsersDatabase(DATABASE_PATHS.users);
   const pingsDatabase: Readonly<PingsDatabase> = new PingsDatabase(DATABASE_PATHS.pings);
   const repostDatabase: Readonly<RepostDatabase> = new RepostDatabase(
@@ -234,6 +240,7 @@ const bot = await (async (): Promise<Readonly<Bot>> => {
     broadcasterNameAndPersonalEmoteSetsDatabase,
     permittedRoleIdsDatabase,
     addedEmotesDatabase,
+    apiCacheDatabase,
     repostDatabase,
     pingsDatabase,
     usersDatabase,
@@ -245,6 +252,7 @@ const bot = await (async (): Promise<Readonly<Bot>> => {
   await GlobalEmoteMatcherConstructor.createInstance(
     await twitchApi,
     addedEmotesDatabase,
+    apiCacheDatabase,
     botgeConfig.general.load7TVGlobalEmotes,
     botgeConfig.general.loadBTTVEmotes,
     botgeConfig.general.loadFFZEmotes,
@@ -295,47 +303,52 @@ const bot = await (async (): Promise<Readonly<Bot>> => {
   return Bot.instance;
 })();
 
+// Docker kills the bot 10 seconds after asking it to stop.
+const SHUTDOWN_TIMEOUT_MS = 5000 as const;
+
+let shuttingDown = false;
+
 /**
- * Closes each database and other shutdown functionalities.
+ * Leaves Discord and exits. The databases are closed last, on exit, as handlers may still use them.
  */
-function closeFunction(): void {
-  try {
-    bot.dataBaseManager.closeDatabases();
-  } catch (error) {
-    logError(error, 'Error at closeFunction - closing databases');
-  }
+async function shutdown(signal: string): Promise<void> {
+  console.log(`received ${signal}`);
+  if (shuttingDown) return;
+  shuttingDown = true;
 
-  try {
-    const { user } = bot.client;
-    if (user === null) return;
-
-    user.setStatus('invisible');
-  } catch (error) {
-    logError(error, 'Error at closeFunction - setting invisible status');
-  }
+  setTimeout(() => {
+    console.log('Leaving Discord took too long.');
+    process.exit(0);
+  }, SHUTDOWN_TIMEOUT_MS);
 
   try {
     getVoiceConnections().forEach((connection) => {
       connection.destroy();
     });
+    await bot.client.destroy();
   } catch (error) {
-    logError(error, 'Error at closeFunction - destroying voice connections');
+    logError(error, 'Error at shutdown - leaving Discord');
   }
+
+  process.exit(0);
 }
 
 process.on('exit', (): void => {
   console.log('exiting');
-  closeFunction();
+
+  try {
+    bot.dataBaseManager.closeDatabases();
+  } catch (error) {
+    logError(error, 'Error at exit - closing databases');
+  }
 });
 
-process.on('SIGINT', (): void => {
-  console.log('received SIGINT');
-  closeFunction();
+process.on('SIGINT', (signal): void => {
+  void shutdown(signal);
 });
 
-process.on('SIGTERM', (): void => {
-  console.log('received SIGTERM');
-  closeFunction();
+process.on('SIGTERM', (signal): void => {
+  void shutdown(signal);
 });
 
 process.on('uncaughtException', (error: Readonly<Error>): void => {
@@ -346,17 +359,65 @@ process.on('unhandledRejection', (error): void => {
   logError(error, 'unhandledRejection');
 });
 
-const refreshClipsOrRefreshUniqueCreatorNamesAndGameIds: readonly Promise<void>[] =
-  botgeConfig.general.updateClipsOnStartup ?
-    bot.guilds.map(async (guild) => guild.refreshClips(bot.apiManager.twitchApi))
-  : bot.guilds.map(async (guild) => guild.refreshUniqueCreatorNamesAndGameIds());
+async function refreshGlobalEmotes(): Promise<void> {
+  const changed = await GlobalEmoteMatcherConstructor.instance.refreshGlobalEmotes();
+  if (!changed) return;
+
+  for (const guild of bot.guilds) guild.rebuildEmoteMatcher();
+}
+
+async function refreshClips(): Promise<void> {
+  const { twitchApi, twitchClipsMeilisearch } = bot.apiManager;
+
+  await Promise.all(
+    bot.guilds.map(async (guild) => {
+      await twitchClipsMeilisearch?.ensureIndex(guild.id);
+      await guild.refreshClips(twitchApi);
+    })
+  );
+}
+
+/**
+ * Updates what startup took from disk. The bot is already online meanwhile.
+ */
+async function refreshAfterStartup(): Promise<void> {
+  const { twitchApi, twitchClipsMeilisearch } = bot.apiManager;
+
+  const uniqueCreatorNamesAndGameIds = Promise.all(
+    bot.guilds.map(async (guild) => {
+      await twitchClipsMeilisearch?.ensureIndex(guild.id);
+      await guild.refreshUniqueCreatorNamesAndGameIds();
+    })
+  ).catch((error: unknown) => {
+    logError(error, 'Error at startup - reading clips');
+  });
+
+  try {
+    await twitchApi?.validateAndGetNewAccessTokenIfInvalid();
+  } catch (error) {
+    logError(error, 'Error at startup - validating the Twitch access token');
+  }
+
+  await refreshGlobalEmotes();
+  await Promise.all(
+    bot.guilds.flatMap((guild) => [
+      guild.refreshSevenTVEmotes(),
+      guild.refreshBTTVAndFFZEmotes(),
+      guild.refreshAddedEmotes()
+    ])
+  );
+  console.log('Checked for emote updates.');
+
+  await uniqueCreatorNamesAndGameIds;
+  if (botgeConfig.general.updateClipsOnStartup) await refreshClips();
+}
 
 scheduleJob('0 */4 * * * *', () => {
   bot.messageBuilderManager.cleanupMessageBuilders();
 });
 
 scheduleJob('0 */20 * * * *', async () => {
-  await Promise.all(bot.guilds.map(async (guild) => guild.refreshEmoteMatcher()));
+  await Promise.all(bot.guilds.map(async (guild) => guild.refreshSevenTVEmotes()));
 });
 
 // update every hour, in the 54th minute 0th second
@@ -370,34 +431,29 @@ scheduleJob('0 54 * * * *', async () => {
 });
 */
 
-scheduleJob('0 */2 * * *', async () => {
-  await Promise.all(bot.guilds.map(async (guild) => guild.refreshClips(bot.apiManager.twitchApi)));
-});
+scheduleJob('0 */2 * * *', refreshClips);
 
 scheduleJob('6 */6 * * *', async () => {
-  await Promise.all(
-    bot.guilds.map(async (guild) =>
-      guild.personalEmoteMatcherConstructor.refreshBTTVAndFFZPersonalEmotes()
-    )
-  );
+  await Promise.all(bot.guilds.map(async (guild) => guild.refreshBTTVAndFFZEmotes()));
 });
 
 scheduleJob('30 * * * *', () => {
   bot.dataBaseManager.repostDatabase.prune(Date.now());
 });
 
-scheduleJob('12 */12 * * *', async () => {
-  await GlobalEmoteMatcherConstructor.instance.refreshGlobalEmotes();
+scheduleJob('12 */12 * * *', refreshGlobalEmotes);
+
+scheduleJob('24 5 * * *', async () => {
+  await Promise.all(bot.guilds.map(async (guild) => guild.refreshAddedEmotes()));
 });
 
 bot.registerListeners(botgeConfig.general.joinVoiceChannels);
-await ensureDirs;
 await updateCommands(
   COMMANDS_PATH,
   botgeConfig.general.activeSlashCommands,
   botgeConfig.general.activeContextMenuCommands
 );
-await Promise.all(refreshClipsOrRefreshUniqueCreatorNamesAndGameIds);
 await bot.client.login(process.env['DISCORD_TOKEN']);
 delete process.env['DISCORD_TOKEN'];
+void refreshAfterStartup();
 await registerPings(bot.client, bot.dataBaseManager.pingsDatabase, bot.scheduledJobs);

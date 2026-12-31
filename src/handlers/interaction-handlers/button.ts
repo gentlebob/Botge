@@ -475,7 +475,7 @@ export function buttonHandler(
         if (currentAddedEmote !== undefined) {
           databaseManager.addedEmotesDatabase.delete(currentAddedEmote, guild.id);
           guild.personalEmoteMatcherConstructor.removeSevenTVEmoteNotInSet(currentAddedEmote);
-          await guild.refreshEmoteMatcher();
+          guild.rebuildEmoteMatcher();
           reply = messageBuilder_.markCurrentAsDeleted();
         } else {
           reply = undefined;

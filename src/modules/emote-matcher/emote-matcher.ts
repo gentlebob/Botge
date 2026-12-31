@@ -11,7 +11,7 @@ import type {
   Platform,
   SevenTVEmoteNotInSet,
   BTTVEmote,
-  SevenTVEmotes,
+  SevenTVEmoteSet,
   BTTVPersonalEmotes,
   FFZPersonalEmotes,
   FFZGlobalEmotes,
@@ -267,11 +267,11 @@ export class EmoteMatcher {
   readonly #priority: number;
 
   public constructor(
-    sevenGlobal: SevenTVEmotes | undefined,
+    sevenGlobal: SevenTVEmoteSet | undefined,
     bttvGlobal: readonly BTTVEmote[] | undefined,
     ffzGlobal: FFZGlobalEmotes | undefined,
     twitchGlobal: TwitchGlobalEmotes | undefined,
-    sevenPersonal: SevenTVEmotes | undefined,
+    sevenPersonal: SevenTVEmoteSet | undefined,
     bttvPersonal: BTTVPersonalEmotes | undefined,
     ffzPersonal: FFZPersonalEmotes | undefined,
     sevenNotInSet: readonly Readonly<SevenTVEmoteNotInSet>[] | undefined

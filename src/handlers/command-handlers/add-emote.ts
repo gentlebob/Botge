@@ -16,10 +16,9 @@ import {
   getOptionValue,
   getOptionValueWithoutUndefined
 } from '../../utils/public/get-option-value.ts';
-import { fetchAndJson } from '../../utils/public/fetch-and-json.ts';
 import { logError } from '../../utils/public/log-error.ts';
 import type { AddedEmotesDatabase } from '../../database/added-emotes-database.ts';
-import type { AddedEmote, SevenTVEmoteNotInSet } from '../../types.ts';
+import type { AddedEmote } from '../../types.ts';
 import type { Guild } from '../../modules/discord/guild.ts';
 
 export function addEmoteHandlerSevenTVNotInSet(addedEmotesDatabase: Readonly<AddedEmotesDatabase>) {
@@ -81,14 +80,8 @@ export function addEmoteHandlerSevenTVNotInSet(addedEmotesDatabase: Readonly<Add
 
       addedEmotesDatabase.insert(addedEmote, guild.id);
 
-      const sevenTVEmoteNotInSet = await (async (): Promise<SevenTVEmoteNotInSet> => {
-        const sevenTVEmoteNotInSet_ = (await fetchAndJson(addedEmote.url)) as SevenTVEmoteNotInSet;
-
-        if (name !== null) return { ...sevenTVEmoteNotInSet_, name: name };
-        else return sevenTVEmoteNotInSet_;
-      })();
-
-      guild.personalEmoteMatcherConstructor.addSevenTVEmoteNotInSet(sevenTVEmoteNotInSet);
+      const sevenTVEmoteNotInSet =
+        await guild.personalEmoteMatcherConstructor.addSevenTVEmoteNotInSet(addedEmote);
       guild.emoteMatcher.addSevenTVEmoteNotInSetSuffix(sevenTVEmoteNotInSet);
 
       await defer;

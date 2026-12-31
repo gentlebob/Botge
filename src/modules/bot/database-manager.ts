@@ -3,6 +3,7 @@
 import type { BroadcasterNameAndPersonalEmoteSetsDatabase } from '../../database/broadcaster-name-and-personal-emote-sets-database.ts';
 import type { PermittedRoleIdsDatabase } from '../../database/permitted-role-ids-database.ts';
 import type { AddedEmotesDatabase } from '../../database/added-emotes-database.ts';
+import type { ApiCacheDatabase } from '../../database/api-cache-database.ts';
 import type { RepostDatabase } from '../../database/repost-database.ts';
 import type { PingsDatabase } from '../../database/pings-database.ts';
 import type { UsersDatabase } from '../../database/users-database.ts';
@@ -12,6 +13,7 @@ export class DatabaseManager {
   readonly #broadcasterNameAndPersonalEmoteSetsDatabase: Readonly<BroadcasterNameAndPersonalEmoteSetsDatabase>;
   readonly #permittedRoleIdsDatabase: Readonly<PermittedRoleIdsDatabase>;
   readonly #addedEmotesDatabase: Readonly<AddedEmotesDatabase>;
+  readonly #apiCacheDatabase: Readonly<ApiCacheDatabase>;
   readonly #repostDatabase: Readonly<RepostDatabase>;
   readonly #pingsDatabase: Readonly<PingsDatabase>;
   readonly #usersDatabase: Readonly<UsersDatabase>;
@@ -21,6 +23,7 @@ export class DatabaseManager {
     broadcasterNameAndPersonalEmoteSetsDatabase: Readonly<BroadcasterNameAndPersonalEmoteSetsDatabase>,
     permittedRoleIdsDatabase: Readonly<PermittedRoleIdsDatabase>,
     addedEmotesDatabase: Readonly<AddedEmotesDatabase>,
+    apiCacheDatabase: Readonly<ApiCacheDatabase>,
     repostDatabase: Readonly<RepostDatabase>,
     pingsDatabase: Readonly<PingsDatabase>,
     usersDatabase: Readonly<UsersDatabase>,
@@ -29,6 +32,7 @@ export class DatabaseManager {
     this.#broadcasterNameAndPersonalEmoteSetsDatabase = broadcasterNameAndPersonalEmoteSetsDatabase;
     this.#permittedRoleIdsDatabase = permittedRoleIdsDatabase;
     this.#addedEmotesDatabase = addedEmotesDatabase;
+    this.#apiCacheDatabase = apiCacheDatabase;
     this.#repostDatabase = repostDatabase;
     this.#pingsDatabase = pingsDatabase;
     this.#usersDatabase = usersDatabase;
@@ -62,6 +66,7 @@ export class DatabaseManager {
     this.#broadcasterNameAndPersonalEmoteSetsDatabase.close();
     this.#permittedRoleIdsDatabase.close();
     this.#addedEmotesDatabase.close();
+    this.#apiCacheDatabase.close();
     this.#repostDatabase.close();
     this.#pingsDatabase.close();
     this.#usersDatabase.close();
